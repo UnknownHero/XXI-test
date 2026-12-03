@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="762" viewBox="0 0 800 762" xml:lang="ru" role="img" aria-labelledby="title desc">
+<title id="title">Как меняется статус заявки</title><desc id="desc">Путь с диспетчером: registered, review, queued, delivered, in_progress, done. Седьмой статус — requested_info: вопрос автору. Автоматический вопрос или назначение не требуют ожидания в review. Ответ возвращает заявку на анализ или сразу на ручной разбор. Назначение можно отозвать только до первой попытки отправки. Черновик чата не является заявкой.</desc>
+<style>
+text {font-family:Arial,'Liberation Sans',sans-serif;fill:#192e40}
+.title {font-size:32px;font-weight:700}.head {font-size:21px;font-weight:700}.note {font-size:17px;fill:#3f5363}.k {font-size:15px;font-weight:700;letter-spacing:1.3px;fill:#406478}.code {font:16px Menlo,Consolas,monospace;fill:#365367}
+</style><defs><marker id="arrow" viewBox="0 0 8 8" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 8 4 0 8z" fill="#536e7e"/></marker></defs>
+<rect x="1" y="1" width="798" height="760" rx="18" fill="#fcfdfd" stroke="#bdcdd5"/>
+<text x="30" y="35" class="k">ЖИЗНЕННЫЙ ЦИКЛ  /  СЕМЬ СТАТУСОВ</text>
+<text x="30" y="77" class="title">Как меняется статус заявки</text>
+<rect x="20" y="104" width="342" height="520" rx="12" fill="#f1f5f8" stroke="#bdcdd5"/>
+<text x="38" y="135" class="k">ПУТЬ С ДИСПЕТЧЕРОМ</text>
+<rect x="68" y="151" width="276" height="66" rx="12" fill="#ffffff" stroke="#bdcdd5"/>
+<text x="82" y="178" class="head">Зарегистрирована</text>
+<text x="82" y="202" class="code">registered</text>
+<circle cx="44" cy="173" r="5" fill="#28475e"/>
+<path d="M44 181v60" fill="none" stroke="#536e7e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="68" y="228" width="276" height="66" rx="12" fill="#ffffff" stroke="#bdcdd5"/>
+<text x="82" y="255" class="head">На разборе</text>
+<text x="82" y="279" class="code">review</text>
+<circle cx="44" cy="250" r="5" fill="#28475e"/>
+<path d="M44 258v60" fill="none" stroke="#536e7e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="68" y="305" width="276" height="66" rx="12" fill="#ffffff" stroke="#bdcdd5"/>
+<text x="82" y="332" class="head">В очереди</text>
+<text x="82" y="356" class="code">queued</text>
+<circle cx="44" cy="327" r="5" fill="#28475e"/>
+<path d="M44 335v60" fill="none" stroke="#536e7e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="68" y="382" width="276" height="66" rx="12" fill="#ffffff" stroke="#bdcdd5"/>
+<text x="82" y="409" class="head">Доставка подтверждена</text>
+<text x="82" y="433" class="code">delivered</text>
+<circle cx="44" cy="404" r="5" fill="#28475e"/>
+<path d="M44 412v60" fill="none" stroke="#536e7e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="68" y="459" width="276" height="66" rx="12" fill="#ffffff" stroke="#bdcdd5"/>
+<text x="82" y="486" class="head">В работе</text>
+<text x="82" y="510" class="code">in_progress</text>
+<circle cx="44" cy="481" r="5" fill="#28475e"/>
+<path d="M44 489v60" fill="none" stroke="#536e7e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="68" y="536" width="276" height="66" rx="12" fill="#eaf6f3" stroke="#9ac2ba"/>
+<text x="82" y="563" class="head">Завершена</text>
+<text x="82" y="587" class="code">done</text>
+<circle cx="44" cy="558" r="5" fill="#14645d"/>
+<rect x="378" y="104" width="402" height="202" rx="12" fill="#fff5e3" stroke="#e1c69c"/>
+<text x="396" y="133" class="k" style="fill:#815518">АДРЕСАТ — АВТОР</text>
+<text x="396" y="165" class="head">Вопрос автору</text>
+<text x="396" y="192" class="code">requested_info</text>
+<text x="396" y="217" class="note">Ответ → registered для нового анализа.</text>
+<text x="396" y="242" class="note">При ручном разборе ответ → review.</text>
+<text x="396" y="268" class="note">Автоматике не нужен шаг review</text>
+<text x="396" y="292" class="note">ни для вопроса, ни для назначения.</text>
+<rect x="378" y="318" width="402" height="153" rx="12" fill="#eaf6f3" stroke="#9ac2ba"/>
+<text x="396" y="347" class="k" style="fill:#14645d">РУЧНОЙ МАРШРУТ</text>
+<text x="396" y="379" class="head">Без рекомендации</text>
+<text x="396" y="406" class="note">Переход на ручной разбор → review.</text>
+<text x="396" y="431" class="note">Диспетчер выбирает службу → queued</text>
+<text x="396" y="456" class="note">или задаёт вопрос → requested_info.</text>
+<rect x="378" y="483" width="402" height="141" rx="12" fill="#fff5e3" stroke="#e1c69c"/>
+<text x="396" y="512" class="k" style="fill:#815518">ИЗ СОСТОЯНИЯ queued</text>
+<text x="396" y="544" class="head">Отзыв назначения</text>
+<text x="396" y="569" class="note">Только до первой попытки доставки:</text>
+<text x="396" y="591" class="note">queued → review, поручение удаляется.</text>
+<text x="396" y="613" class="note">После начала отправки отзыв закрыт.</text>
+<rect x="20" y="638" width="760" height="103" rx="12" fill="#ffffff" stroke="#bdcdd5"/>
+<text x="38" y="668" class="head">За пределами статусов заявки</text>
+<text x="38" y="696" class="note">Черновик может ждать в чате под своим номером: заявки ещё нет.</text>
+<text x="38" y="722" class="note">Сообщения и повторы доставки записываются без отдельного статуса.</text>
+<!-- Источники: src/domain/ticket.ts, src/manual.ts, src/features/tickets/lifecycle.ts -->
+</svg>

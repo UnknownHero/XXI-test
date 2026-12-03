@@ -1,111 +1,145 @@
-# Подать заявку через API
+# API заявок: подключить внешнюю систему
 
-Проверим две вещи: можно ли получить номер, когда ИТ недоступна, и что будет, если отправить ту же заявку ещё раз. Для примера нужны Docker Compose, `curl` и один терминал Bash или Zsh. Node на компьютер устанавливать не нужно.
+[Карта продукта](../README.md) · [Модели и ключи](data-model.md) · [Очередь служб](queue.md) · [OpenAPI 3.1](openapi.yaml)
 
-**Куда отправлять запрос:** на обычном локальном стенде — `http://127.0.0.1:4173/api/v1/requests`. На размещённом — `https://xxi.unknownlab.io/api/v1/requests`; там помимо ключа API нужен HTTP Basic (`curl --user "$STAND_LOGIN"` спросит пароль). Версия размещённого стенда зависит от того, какой коммит туда выложили.
+**Клиент работает с квитанцией, а не с таблицей или внутренней очередью.** Отправитель даёт событию свой `eventId`. Сервер отвечает публичным `receipt.number`; по нему можно читать текущее состояние, задавать вопросы и принимать решения. У формы, чата и API один реестр, но через внешний API нельзя, например, публиковать шаблоны или закрывать работу от имени службы.
 
-## 1. Подготовить отдельный учебный стенд
+| Метод относительно `/api/v1` | Кто и что получает |
+| --- | --- |
+| `POST /requests` | Администратор регистрирует в своей клинике; `201` или `200` при точном повторе. |
+| `GET /requests` | Список квитанций в области доступа ключа, начиная с новых; без черновиков чата. |
+| `GET /requests/{number}` | Текущая квитанция доступной заявки: этап, совет, решение, подтверждение. |
+| `POST /requests/{number}/decisions` | Диспетчер отвечает на вопрос «что дальше»: назначить ИТ/эксплуатацию или запросить сведения. |
+| `POST /requests/{number}/clarifications` | **Автор** отвечает на открытый вопрос. Это не создание новой заявки. |
 
-Команды ниже выполняйте из корня проекта в одном терминале. Они **не трогают обычный стенд**: у этого примера свои тома и свободный порт. Нужен первый прогон на пустой базе? Выберите ещё не использованное имя вместо `clinic-api-demo`.
+## Подключение и права
 
-```sh
-desk() { DESK_BIND=127.0.0.1 DESK_PORT=0 docker compose -p clinic-api-demo -f compose.yaml -f compose.demo.yaml "$@"; }
-desk up -d --wait --build web queue
-desk stop worker
-BASE="http://$(desk port web 3000)/api/v1/requests"
-printf 'Адрес этого стенда: %s\n' "$BASE"
-```
+На обычном локальном стенде базовый адрес — `http://127.0.0.1:4173/api/v1`. Все операции требуют `X-API-Key`, все POST — `Content-Type: application/json`. Роль и принадлежность берутся из тестовой учётки ключа; поле `clinic` во входном событии должно с ней совпасть. Диспетчер читает все пять клиник, служба — свои назначенные заявки. Ключ интеграции не является ни сессией браузера, ни ключом получателя задач.
 
-Выдадим два ключа: Анна из МХЦ подаёт заявку, Елена как диспетчер выбирает службу. `run` запускает команду в контейнере; `json` — [TypeScript-утилиту](../scripts/api-json.ts) для чтения и сборки JSON. Не публикуйте значения ключей.
+Ниже — **один копируемый пример всех пяти операций** в Bash. Нужны Docker с Compose, `curl` и `jq` (только для разбора JSON в этом примере). Выполняйте блоки по порядку из корня репозитория в одном терминале. Будут отдельные тома, свободный локальный порт, имитатор и ручное назначение; ваши текущие заявки не изменятся.
 
-```sh
+```bash
+PROJECT="clinic-api-$(date +%Y%m%d%H%M%S)-$$"
+desk() { DESK_PORT=0 DESK_BIND=127.0.0.1 docker compose -p "$PROJECT" -f compose.yaml -f compose.demo.yaml "$@"; }
 run() { desk exec -T web ./node_modules/.bin/tsx "$@"; }
-json() { desk exec -T web node scripts/api-json.ts "$@"; }
-CREDENTIALS=$(run scripts/api-key.ts create admin_mhc)
-ADMIN=$(json key <<< "$CREDENTIALS")
-KEY_ID=$(json key-id <<< "$CREDENTIALS")
-CREDENTIALS=$(run scripts/api-key.ts create dispatcher)
-DISPATCH=$(json key <<< "$CREDENTIALS")
-DISPATCH_ID=$(json key-id <<< "$CREDENTIALS")
-unset CREDENTIALS
-run scripts/queue-control.ts down
+desk up -d --wait --build web queue
+API="http://$(desk port web 3000)/api/v1"
+A=$(run scripts/api-key.ts create admin_child); ADMIN=$(jq -er .apiKey <<<"$A")
+D=$(run scripts/api-key.ts create dispatcher); DISPATCH=$(jq -er .apiKey <<<"$D")
+get()  { curl -fsS -H "X-API-Key: $1" "$2"; }
+post() { curl -fsS -H "X-API-Key: $1" -H 'Content-Type: application/json' --data "$3" "$2"; }
 ```
 
-## 2. Получить номер, затем повторить отправку
+[Операторская команда](../scripts/api-key.ts) возвращает `id` для отзыва и **один раз** секрет `apiKey`. Не сохраняйте их в репозитории и протоколах. Здесь worker ещё не запущен — удобно посмотреть, что именно обещает регистрация.
 
-```sh
-EVENT='{"eventId":"printer-17","clinic":"МХЦ","text":"Не печатает принтер регистратуры"}'
-submit() {
-  curl -sS -D /dev/stderr -H "X-API-Key: $ADMIN" -H 'Content-Type: application/json' \
-    --data "$EVENT" "$BASE"
-}
-FIRST=$(submit)
-json show <<< "$FIRST"
-NUMBER=$(json number <<< "$FIRST")
-submit | json show
+## Регистрация и повтор
+
+```bash
+EVENT='{"eventId":"desk-17","clinic":"Детская","text":"В подсобке опять проблема"}'
+FIRST=$(curl -fsS -D /dev/stderr -H "X-API-Key: $ADMIN" -H 'Content-Type: application/json' \
+  --data "$EVENT" "$API/requests")
+NUMBER=$(jq -er .receipt.number <<<"$FIRST"); ITEM="$API/requests/$NUMBER"
+jq '{duplicate, receipt: (.receipt | {number,eventId,status,deliveryStatus})}' <<<"$FIRST"
+post "$ADMIN" "$API/requests" "$EVENT" | jq '{duplicate,number:.receipt.number}'
 ```
 
-Первый ответ — **`201`** и адрес квитанции в заголовке `Location`. В теле есть `receipt.number`, время `registeredAt` и `deliveryStatus: pending`. То есть обращение сохранено, но ИТ ещё не подтвердила приём. Обработчик до сих пор выключен.
+Сначала `201 Created`, `Location: /api/v1/requests/…`, `duplicate: false`, `status: registered`, `deliveryStatus: pending`. При повторе — `200`, `duplicate: true` и прежний номер. Совпасть должны **клиника, `eventId` и исходный текст**. Тот же `eventId` в этой клинике с другим текстом даёт `409`, даже если автор позже дополнил карточку. Тот же `eventId` у другой клиники — независимое событие. Это ключ события, не секрет `X-API-Key`.
 
-Второй ответ — **`200`**, `duplicate: true` и **тот же номер**. Если под ключом `printer-17` передать уже другой текст, сервер ответит `409`. Новое обращение подают с новым `eventId`.
+## Карточка и страницы реестра
 
-Проверьте обе стороны, пока обработчик ещё выключен: Анна уже может открыть квитанцию, а список задач у получателя пуст (`tasks: []`).
-
-```sh
-RESOURCE="$BASE/$NUMBER"
-receipt() { curl -fsS -H "X-API-Key: $1" "$RESOURCE"; }
-receipt "$ADMIN" | json show
-run scripts/queue-control.ts list
+```bash
+get "$ADMIN" "$ITEM" | jq '.receipt | {number,clinic,registeredAt,suggestion,route}'
+post "$ADMIN" "$API/requests" '{"eventId":"desk-18","clinic":"Детская","text":"Не включается монитор на стойке"}' | jq -r .receipt.number
+PAGE=$(get "$DISPATCH" "$API/requests?limit=1")
+jq '{numbers:[.receipts[].number],next}' <<<"$PAGE"
+CURSOR=$(jq -er .next <<<"$PAGE")
+get "$DISPATCH" "$API/requests?limit=1&before=$CURSOR" | jq '{numbers:[.receipts[].number],next}'
 ```
 
-## 3. Посмотреть предложение и назначить службу
+В свежем примере первая страница содержит более новый номер, вторая — `$NUMBER`, затем `next: null`. `before` — **не включительно**; используйте `next` сервера, а не вычисляйте номер. `limit` по умолчанию 20, допустимы целые 1–100. Для чтения карточки используется публичный номер, а не `desk-17`.
 
-```sh
+## Вопрос диспетчера и ответ автора
+
+Запустим разбор. Функция ниже только ждёт состояния `review`, **не принимает решение вместо сотрудника**. В полном режиме с включённым автоназначением ручного этапа может не быть.
+
+```bash
 desk up -d --build worker
-CARD=$(receipt "$DISPATCH"); json show <<< "$CARD"
+wait_review() {
+  local card i
+  for ((i=0; i<45; i++)); do
+    card=$(get "$DISPATCH" "$ITEM") || return 1
+    if jq -e '.receipt.status == "review"' <<<"$card" >/dev/null; then printf '%s\n' "$card"; return 0; fi
+    sleep 1
+  done
+  printf 'Нет review: проверьте worker, режим назначения и карточку.\n' >&2; return 1
+}
+CARD=$(wait_review)
+jq '.receipt | {suggestion,suggestionSource,reply,route,decisionVersion}' <<<"$CARD"
+VERSION=$(jq -er .receipt.decisionVersion <<<"$CARD")
+ASK=$(jq -nc --argjson v "$VERSION" '{expectedVersion:$v,route:"Уточнение",note:"Что именно случилось в подсобке?"}')
+post "$DISPATCH" "$ITEM/decisions" "$ASK" | jq '.receipt | {status,currentQuestion,decidedBy}'
 ```
 
-Повторяйте **последнюю строку**, пока не увидите `status: review`. Теперь в `suggestion` стоит `ИТ`, а `reply` начинается со слов «Предлагаю передать обращение ИТ-службе». Поле `suggestionSource` указывает «Локальный имитатор». При этом `route: null` — Елена ещё ничего не назначила. Используйте версию именно этой карточки:
+Вместо догадки о службе у автора теперь **действующий вопрос**, `status: requested_info`; поручения у службы ещё нет. Автор читает его в своей квитанции и отвечает на ту версию, которую видел:
 
-```sh
-VERSION=$(json version <<< "$CARD")
-curl -fsS -H "X-API-Key: $DISPATCH" -H 'Content-Type: application/json' \
-  --data "$(json decision "$VERSION" ИТ 'Принтер обслуживает ИТ')" \
-  "$RESOURCE/decisions" | json show
-run scripts/inspect.ts "$NUMBER"
+```bash
+QUESTION=$(get "$ADMIN" "$ITEM"); jq -r .receipt.currentQuestion <<<"$QUESTION"
+VERSION=$(jq -er .receipt.decisionVersion <<<"$QUESTION")
+ANSWER=$(jq -nc --argjson v "$VERSION" '{expectedVersion:$v,text:"Протекает кран в подсобке."}')
+post "$ADMIN" "$ITEM/clarifications" "$ANSWER" | jq '.receipt | {number,status,currentQuestion}'
 ```
 
-Теперь `decidedBy: dispatcher`, `route: ИТ`. Дождитесь ошибки `503` в истории (повторите `inspect.ts`). Если вместо решения пришёл `409`, карточка успела измениться. Прочитайте её заново и проверьте, подходит ли выбор; не просто подставляйте свежую версию в старую команду.
+Номер прежний. После повторного разбора имитатор предложит эксплуатацию. Теперь можно выбрать **службу** тем же методом `/decisions`:
 
-## 4. Восстановить приём и проверить обе стороны
-
-```sh
-run scripts/queue-control.ts drop_ack
-run scripts/queue-control.ts list
-receipt "$ADMIN" | json show
+```bash
+CARD=$(wait_review); jq '.receipt | {number,suggestion,reply,route}' <<<"$CARD"
+VERSION=$(jq -er .receipt.decisionVersion <<<"$CARD")
+CHOOSE=$(jq -nc --argjson v "$VERSION" '{expectedVersion:$v,route:"Эксплуатация",note:"Нужен ремонт крана"}')
+post "$DISPATCH" "$ITEM/decisions" "$CHOOSE" | jq '.receipt | {route,decidedBy,deliveryStatus}'
+get "$ADMIN" "$ITEM" | jq '.receipt | {status,deliveryStatus,acknowledgedAt}'
 ```
 
-`drop_ack` означает «запиши новую задачу и оборви соединение до первого ответа». Повторяйте последние две команды. Сначала задача может быть в списке службы, пока у Анны ещё `pending`. В конце в списке **одна задача**, а в квитанции `deliveryStatus: delivered` и заполнено `acknowledgedAt`. [Почему это работает](architecture.md#что-произойдёт-при-сбое).
+С выбором службы появляется поручение. Последний `GET` можно повторить: `pending` сменится на `delivered` после подтверждения. Принять и завершить **саму работу** исполнитель сможет в своём кабинете, а не через `/decisions`. Если в любой момент получен `409` из-за версии — перечитайте карточку **и решение человека**: новая версия не делает прежний выбор правильным.
 
-`delivered` означает «ИТ получила задачу», не «принтер починен». Для завершения откройте в браузере адрес стенда из `$BASE` **без** `/api/v1/requests`. Войдите как Павел из ИТ, откройте `$NUMBER`, нажмите «Принять в работу» и после ремонта «Завершить задачу». Ещё раз выполните `receipt "$ADMIN" | json show`: под тем же номером будет `status: done`. Эти действия исполнителя доступны через рабочее место, а не через маршрут `/decisions`.
+### С чем сравнить свой вывод
 
-Чтобы закончить, верните очередь в обычный режим и отзовите оба тестовых ключа. Запрос от имени Анны теперь должен вернуть `401`:
+Это **выборки полей** из ответов в свежем стенде, как в командах `jq` выше. В другом журнале номера могут отличаться; состав полного JSON описан в [OpenAPI](openapi.yaml).
 
-```sh
-run scripts/queue-control.ts up
-run scripts/api-key.ts revoke "$DISPATCH_ID"
-run scripts/api-key.ts revoke "$KEY_ID"
-curl -sS -o /dev/null -w '%{http_code}\n' -H "X-API-Key: $ADMIN" "$RESOURCE"  # 401
-unset ADMIN DISPATCH
+| Запрос | Пример результата | Что он подтверждает |
+| --- | --- | --- |
+| `POST /requests`, новая подача / точный повтор | `201` → `{"duplicate":false,"receipt":{"number":"E01","status":"registered"}}`; повтор `200` → `{"duplicate":true,"number":"E01"}` после `jq` | Сервер зарегистрировал одно событие, даже без worker. |
+| `GET /requests?limit=1` | `{"numbers":["E02"],"next":"E02"}`; следующая страница `{"numbers":["E01"],"next":null}` | `next` подходит в качестве значения `before`. |
+| `GET /requests/E01` до запуска worker | `{"number":"E01","clinic":"Детская","suggestion":null,"route":null}` | Квитанция существует до совета и назначения. |
+| `POST /requests/E01/decisions` | При вопросе `{"status":"requested_info","currentQuestion":"Что именно случилось в подсобке?","decidedBy":"dispatcher"}`. При выборе службы `{"route":"Эксплуатация","decidedBy":"dispatcher","deliveryStatus":"pending"}` | Уточнение адресовано человеку. Назначение создаёт поручение, но ещё не подтверждает доставку. |
+| `POST /requests/E01/clarifications` | `{"number":"E01","status":"registered","currentQuestion":null}` | Ответ сохранён под прежним номером, вопрос закрыт; следующий разбор асинхронный. |
+
+## Внутренний получатель и завершение примера
+
+У службы свой HTTP-сервис в сети Compose: `POST http://queue:8765/tasks`, заголовок `X-Queue-Key`, тело `{ticket_id, clinic, text, route}`. Это адрес для worker, не маршрут под `/api/v1`. Не публикуйте его и не отправляйте туда заявку вручную в обход решения. `GET /health` сообщает режим; `GET /tasks` и `POST /mode` требуют внутреннего ключа. Для локального оператора предусмотрена команда просмотра без вывода ключа. Перед сверкой дадим worker до 30 секунд на доставку; при истечении срока не отправляем событие заново, а смотрим состояние и причину в «Доставке»:
+
+```bash
+for ((i=0; i<30; i++)); do
+  get "$ADMIN" "$ITEM" | jq -e '.receipt.deliveryStatus == "delivered"' >/dev/null && break
+  sleep 1
+done
+run scripts/queue-control.ts list | jq '{mode,tasks:[.tasks[] | {ticket_id,route}]}'
+run scripts/api-key.ts revoke "$(jq -er .id <<<"$A")"
+run scripts/api-key.ts revoke "$(jq -er .id <<<"$D")"
+curl -sS -o /dev/null -w '%{http_code}\n' -H "X-API-Key: $ADMIN" "$ITEM"  # 401
+unset A D ADMIN DISPATCH
 desk down
 ```
 
-## Остальные операции
+В этом примере при доступном получателе в списке будет одна задача «Эксплуатация»; E02 ещё ждёт решения. Обычная остановка сохраняет тома своего проекта. Сценарии `503`, потерянного ответа и сверки на стороне получателя — в [руководстве по очереди](queue.md).
 
-- **Список:** `GET /api/v1/requests?limit=20`. В `receipts` придут доступные сотруднику заявки, в `next` — номер для следующей страницы (`before=<номер>`), либо `null`. Роль и клинику определяет ключ, а не тело запроса. Для пяти клиник это отдельно проверяет [тест прав](../tests/access-matrix.test.ts).
-- **Вопрос вместо назначения:** пока заявка в `review`, Елена отправляет на `POST /api/v1/requests/{number}/decisions` решение с `route: Уточнение`, текстом вопроса в `note` и `expectedVersion`. Пример тела создаёт `json decision "$VERSION" Уточнение 'В каком кабинете?'`. Этот шаг выполняют **вместо** решения про ИТ, не после доставки.
-- **Ответ автора:** Анна читает квитанцию со своим ключом, берёт версию открытого вопроса и отправляет `POST /api/v1/requests/{number}/clarifications`. Тело создаёт `json clarification "$VERSION" 'Кабинет 24'`. Номер заявки не меняется.
+## Как читать отказ API
 
-**Как читать ошибки:** `400` — неверные поля (например, неизвестная клиника, пустой вопрос или дробная версия); `401` — ключ не действует; `403` — сотруднику нельзя выполнить действие. Чужая квитанция при чтении даст `404`, чтобы не раскрывать её существование. `409` — конфликт ключа события или версии карточки. Сервер принимает только `application/json` (`415` для другого типа) и не больше 32 КиБ (`413`, если больше).
+| Код | Что проверить |
+| --- | --- |
+| `400` | JSON, допустимые поля и длины; непустой `note` для уточнения; для списка — единственные `before`/`limit` без неизвестных параметров. |
+| `401` / `403` | Ключ отсутствует/отозван **или** ключ действителен, но роль, клиника или авторство не дают права на действие. |
+| `404` / `405` | Чужая или отсутствующая карточка не раскрывается; при неверном методе см. заголовок `Allow`. |
+| `409` | Под ключом другое исходное событие, этап изменился или устарела версия. Для нового обращения нужен новый `eventId`, для решения — перечитать действующую карточку. |
+| `413` / `415` | Тело превышает 32 КиБ или передано не как `application/json`. |
 
-[Полный контракт с примерами полей и ограничениями](openapi.yaml) · [где сервер проверяет ввод](../src/domain/request-contract.ts) · [тесты API](../scripts/tests/public-api.test.ts).
+[Схемы входа](../src/domain/request-contract.ts) · [HTTP-обработчик](../src/server/http/requests.ts) · [проверки публичного API](../scripts/tests/public-api.test.ts) · [матрица прав](../tests/access-matrix.test.ts) · [к запуску](quickstart.md).

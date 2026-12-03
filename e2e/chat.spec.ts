@@ -13,7 +13,8 @@ test('Диалог резервирует номер, появляется в м
   const number = await draft.getAttribute('data-number')
   expect(number).toMatch(/^E\d+$/)
   const row = page.locator('button[data-number="' + number + '"]')
-  await composer.fill('В кабинете опять проблема.')
+  const issue = 'В кабинете опять проблема.'
+  await composer.fill(issue)
   await button('Отправить').click()
   await expect(page.getByRole('log')).toContainText('Что именно произошло?')
   const more = 'В кабинете 12 монитор погас при включении.'
@@ -23,7 +24,8 @@ test('Диалог резервирует номер, появляется в м
   await expect(page.getByRole('heading', { name: 'Карточка заявки' })).toBeVisible()
   const transcript = page.getByRole('log', { name: 'Переписка по заявке' })
   await expect(transcript).toContainText('Что именно произошло?')
-  await expect(transcript).toContainText(more)
+  await expect(transcript.getByText(more, { exact: true })).toBeVisible()
+  await expect(transcript.getByText(`${issue}\n${more}`, { exact: true })).toBeVisible()
   await expect(transcript).toContainText('Квитанция ' + number)
   await expect(transcript).not.toContainText('Её статус доступен в списке заявок.')
   await expect(composer).toHaveCount(0)

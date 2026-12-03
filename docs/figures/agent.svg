@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="800" height="479" viewBox="0 0 800 479" role="img" aria-labelledby="title desc" lang="ru">
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="568" viewBox="0 0 800 568" role="img" aria-labelledby="title desc" lang="ru">
   <title id="title">Pi предлагает, Елена решает</title>
-  <desc id="desc">В ручном режиме после регистрации Pi читает описание и предлагает службу. Приложение проверяет ответ. Диспетчер либо задаёт автору вопрос и получает новый разбор, либо назначает службу и передаёт доставку фоновому обработчику. Сам Pi ничего не отправляет в очередь.</desc>
+  <desc id="desc">В ручном режиме после регистрации Pi читает описание и предлагает службу. Приложение проверяет ответ. Диспетчер либо задаёт автору вопрос и получает новый разбор, либо назначает службу и передаёт доставку фоновому обработчику. После подтверждения доставки Павел берёт задачу в работу, чинит принтер и закрывает её. Сам Pi ничего не отправляет в очередь.</desc>
   <style>
     text { font-family: Arial, 'Liberation Sans', sans-serif; fill: #192e40 }
     .k { font-size: 15px; font-weight: 700; letter-spacing: 1.4px; fill: #406478 }
@@ -14,7 +14,7 @@
     <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="9" markerHeight="9" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 8 4 0 8z" fill="#526e7f"/></marker>
     <marker id="back" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="9" markerHeight="9" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 8 4 0 8z" fill="#97521e"/></marker>
   </defs>
-  <rect x="1" y="1" width="798" height="477" rx="18" fill="#fcfdfd" stroke="#c6d6db" stroke-width="2"/>
+  <rect x="1" y="1" width="798" height="566" rx="18" fill="#fcfdfd" stroke="#c6d6db" stroke-width="2"/>
   <text class="k" x="30" y="35">РАЗБОР  /  РУЧНОЙ РЕЖИМ</text>
   <text class="title" x="30" y="76">Pi предлагает, Елена решает</text>
   <text class="note" x="30" y="111">У Анны уже есть номер заявки о принтере.</text>
@@ -44,4 +44,8 @@
   <text class="action" x="466" y="380">Назначить службу</text>
   <text class="note" x="466" y="409">Решение сохраняется.</text>
   <text class="note" x="466" y="432">Задачу отправит обработчик.</text>
+  <path class="line" d="M605 446v25" marker-end="url(#tip)"/>
+  <rect x="44" y="476" width="718" height="72" rx="12" fill="#eaf6f2" stroke="#96bfb5"/>
+  <text class="action" x="62" y="506">ИТ получила задачу. Павел берёт её в работу.</text>
+  <text class="note" x="62" y="533">После ремонта он закрывает задачу. Анна видит «Завершена» под своим номером.</text>
 </svg>

@@ -272,6 +272,9 @@ test('Конфликт HTTP 409 останавливает доставку до
     retryAfterReconciliation('dispatcher', submitted.id, 2)
     await execute(claim()!)
     expect(ticketDetail(actor, submitted.id)).toMatchObject({ status: 'delivered', attempts: 3 })
+    expect(advance('it', submitted.id, 'delivered').status).toBe('in_progress')
+    advance('it', submitted.id, 'in_progress')
+    expect(ticketDetail(actor, submitted.id)).toMatchObject({ status: 'done', number: submitted.number })
     expect(report('dispatcher').find(row => row.clinic === 'МХЦ')?.pending).toBe(0)
     expect(receiver.prepare('SELECT count(*) AS n FROM queue_tasks').get()?.n).toBe(1)
   } finally {

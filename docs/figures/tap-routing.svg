@@ -15,7 +15,7 @@
   <path d="M20 62h520" stroke="#c9d8de"/>
   <g id="request"><rect x="20" y="78" width="520" height="80" rx="10" fill="#edf4f7"/>
     <text class="body" x="34" y="110">Ирина из Детской: «В подсобке течёт кран».</text>
-    <text class="body" x="34" y="138">Помощник предлагает службу эксплуатации.</text>
+    <text class="body" x="34" y="138">Номер получен. Агент советует эксплуатацию.</text>
   </g>
   <g aria-hidden="true"><path class="edge" d="M32 158v173h19"/><path class="edge" d="M32 210h19"/></g>
   <g id="dispatcher"><rect x="54" y="179" width="464" height="103" rx="10" fill="#fff" stroke="#a5bbc6"/>
@@ -31,7 +31,7 @@
   <g aria-hidden="true"><path class="edge" d="M518 231h22v184h-40v15"/><path class="wire" d="M518 352h22"/><circle cx="540" cy="352" r="3" fill="#426879"/></g>
   <g id="repair"><rect x="20" y="433" width="520" height="100" rx="10" fill="#e7f4ef" stroke="#9ac8b9"/>
     <text class="label" x="34" y="463">Илья из эксплуатации получает задачу</text>
-    <text class="body" x="34" y="492">Он чинит кран и закрывает задачу. Ирина</text>
-    <text class="body" x="34" y="519">видит в карточке «Завершена».</text>
+    <text class="body" x="34" y="492">Илья берёт задачу, чинит кран и закрывает её.</text>
+    <text class="body" x="34" y="519">Ирина видит в карточке «Завершена».</text>
   </g>
 </svg>

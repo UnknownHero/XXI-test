@@ -14,6 +14,7 @@
     "format:check": "prettier --check src/domain src/infrastructure src/server tests",
     "check": "tsc --noEmit",
     "test:e2e": "playwright test",
+    "test:stories": "node --import tsx --test scripts/review/story-paths.test.ts",
     "test:unit": "node --import tsx --test tests/unit/*.test.ts",
     "test:assignment": "node --import tsx --test tests/assignment.test.ts tests/manual-workflow.test.ts tests/access-matrix.test.ts",
     "test": "node --import tsx --test tests/unit/*.test.ts tests/*.test.mts tests/*.test.ts scripts/tests/*.test.ts",

@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Deploy the committed checkout to the existing XXI stand.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+rev=$(git rev-parse --verify HEAD)
+host=${STAND_SSH:-unknownlab}
+vm=${STAND_VM:-100}
+[[ $host =~ ^[[:alnum:]][[:alnum:]_.@-]*$ && $vm =~ ^[1-9][0-9]{2,8}$ ]] || { echo "Invalid stand target" >&2; exit 2; }
+work=$(mktemp -d "${TMPDIR:-/tmp}/xxi-deploy.XXXXXXXX")
+trap 'rm -r -- "$work"' EXIT
+source_dir=$work/source
+mkdir "$source_dir" "$work/control"
+echo "Deploying Git $rev to xxi.unknownlab.io"
+git archive "$rev" | tar -xf - -C "$source_dir"
+if ! git diff --quiet HEAD --; then echo 'Local edits are outside the committed snapshot.' >&2; fi
+
+# Arguments to the remote command are generated here; the shell program goes via stdin.
+guest() {
+  local arg
+  for arg in "$@"; do [[ $arg =~ ^[[:alnum:]_.-]+$ ]] || return 2; done
+  ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=8 "$host" \
+    "qm guest exec $vm --timeout 420 --pass-stdin 1 -- /bin/bash -seu -- $*" |
+    jq -er 'if .exited == 1 and .exitcode == 0 then (."out-data" // "")
+            else error((."err-data" // "") + (."out-data" // "") + " (stand command failed)") end'
+}
+guest > "$work/inventory" <<'GUEST'
+test -s /opt/xxi/compose.yaml
+docker image ls --format '{{.Repository}}:{{.Tag}}'
+ctr -n moby content ls -q
+GUEST
+
+# Build from the repository Dockerfile; identical images keep the same production tag.
+for target in application agent knowledge; do
+  tag=xxi-build/$target:${rev:0:16}
+  if ! docker image inspect "$tag" >/dev/null 2>&1; then
+    echo "Building $target for linux/amd64"
+    docker buildx build --platform linux/amd64 --provenance=false --load \
+      --target "$target" --tag "$tag" "$source_dir"
+  fi
+  digest=$(docker image inspect --format '{{.Id}}' "$tag")
+  image=xxi-stand/$target:${digest#sha256:}
+  docker tag "$tag" "$image"
+  printf '%s\n' "$image" > "$work/$target.tag"
+done
+
+# Read service settings from the checkout. Relative binds belong to /opt/xxi on the stand.
+env DESK_BIND=127.0.0.1 DESK_PORT=4173 COMPOSE_PROFILES='' \
+  docker compose -p xxi --env-file /dev/null -f "$source_dir/compose.yaml" \
+    config --format json --no-path-resolution |
+  jq --arg application "$(cat "$work/application.tag")" --arg agent "$(cat "$work/agent.tag")" \
+     --arg knowledge "$(cat "$work/knowledge.tag")" '
+    del(.services.checks) |
+    .services |= with_entries(
+      .value.image = (if .value.build.target == "application" then $application
+                      elif .value.build.target == "agent" then $agent
+                      elif .value.build.target == "knowledge" then $knowledge
+                      else error("Unknown Dockerfile target for " + .key) end) |
+      .value.pull_policy = "never" | del(.value.build) |
+      .value.logging //= {"driver":"local","options":{"max-size":"3m","max-file":"2"}}
+    )' > "$work/control/compose.json"
+
+images=()
+for target in application agent knowledge; do
+  image=$(cat "$work/$target.tag")
+  if ! grep -Fxq "$image" "$work/inventory"; then images+=("$image"); fi
+done
+upload_name=none
+cp "$source_dir/ops/stand/apply.sh" "$work/control/apply.sh"
+(cd "$work/control" && shasum -a 256 compose.json apply.sh) > "$work/control/SHA256SUMS"
+if (( ${#images[@]} )); then
+  "$source_dir/ops/stand/package-images.sh" "$work/images.oci.tar.gz" "$work/inventory" "${images[@]}"
+  (cd "$work" && shasum -a 256 images.oci.tar.gz) >> "$work/control/SHA256SUMS"
+  upload_name=xxi-${rev:0:12}-${work##*/}.tar.gz
+  echo "Transferring $(du -h "$work/images.oci.tar.gz" | cut -f1) of image data"
+  "$source_dir/ops/stand/transfer.sh" "$work/images.oci.tar.gz" "$upload_name" >/dev/null
+else
+  echo 'All three images already exist on the stand.'
+fi
+
+# QGA carries the small, trusted release configuration. Only the image payload uses SFTP.
+{
+  cat <<'GUEST'
+set -o pipefail
+umask 077
+rev=$1
+upload=$2
+root=/opt/xxi
+test -s "$root/compose.yaml"
+install -d -m 0700 "$root/releases"
+stage=$(mktemp -d "$root/releases/deploy.XXXXXXXX")
+inbox=/var/lib/unknownlab-automation/upload-root/upload
+cleanup() {
+  if [[ $upload != none ]]; then rm -f -- "$inbox/$upload"; fi
+  # The installer retains previous.yaml if a rollback itself could not finish.
+  if [[ ! -e $stage/previous.yaml ]]; then rm -rf -- "$stage"; fi
+}
+trap cleanup EXIT
+base64 -d <<'XXI_CONTROL' | tar -xzf - -C "$stage" --no-same-owner
+GUEST
+  COPYFILE_DISABLE=1 tar -czf - -C "$work/control" compose.json apply.sh SHA256SUMS | base64
+  printf '\nXXI_CONTROL\n'
+  cat <<'GUEST'
+if [[ $upload != none ]]; then
+  mv -- "$inbox/$upload" "$stage/images.oci.tar.gz"
+fi
+bash "$stage/apply.sh" "$rev" "$stage"
+GUEST
+} | guest "$rev" "$upload_name"
+
+status=$(curl --noproxy '*' -sS --max-time 10 -o /dev/null -w '%{http_code}' https://xxi.unknownlab.io/)
+[[ $status == 401 ]] || { echo "Public HTTPS returned $status; expected the stand login (401)." >&2; exit 1; }
+echo 'Verified https://xxi.unknownlab.io/ (HTTP Basic Auth)'

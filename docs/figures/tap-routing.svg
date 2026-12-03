@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="550" viewBox="0 0 560 550" role="img" aria-labelledby="title desc" xml:lang="ru">
+  <title id="title">Кто выберет службу для Ирины?</title>
+  <desc id="desc">Ирина из Детской сообщает о протечке. Помощник предлагает эксплуатацию. Если автоназначение выключено, службу выбирает Елена. Если включено, по этому однозначному описанию её назначает программа. Когда поручение дошло, Илья из эксплуатации чинит кран и закрывает задачу. Ирина видит результат.</desc>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 10 5 0 10 2 5z" fill="#426879"/></marker></defs>
+  <style>
+    text { font-family: Arial, 'Liberation Sans', sans-serif; fill: #183649 }
+    .title { font-size: 30px; font-weight: 700 } .label { font-size: 24px; font-weight: 700 }
+    .body { font-size: 22px; fill: #304b5c }
+    .wire, .edge { fill: none; stroke: #426879; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round }
+    .edge { marker-end: url(#arrow) }
+  </style>
+  <rect x="1" y="1" width="558" height="548" rx="14" fill="#fff" stroke="#bfd0d8" stroke-width="2"/>
+  <g aria-hidden="true" transform="translate(20 16)"><rect width="36" height="36" rx="8" fill="#e6f1f5"/><path d="M10 7h12m-6 0v7M4 13h8v-2h8v3h4a6 6 0 0 1 6 6v3h-7v-3H4z M27 26s-3 3-3 5a3 3 0 0 0 6 0c0-2-3-5-3-5z" fill="none" stroke="#315c71" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></g>
+  <text class="title" x="68" y="44">Кто выберет службу?</text>
+  <path d="M20 62h520" stroke="#c9d8de"/>
+  <g id="request"><rect x="20" y="78" width="520" height="80" rx="10" fill="#edf4f7"/>
+    <text class="body" x="34" y="110">Ирина из Детской: «В подсобке течёт кран».</text>
+    <text class="body" x="34" y="138">Помощник предлагает службу эксплуатации.</text>
+  </g>
+  <g aria-hidden="true"><path class="edge" d="M32 158v173h19"/><path class="edge" d="M32 210h19"/></g>
+  <g id="dispatcher"><rect x="54" y="179" width="464" height="103" rx="10" fill="#fff" stroke="#a5bbc6"/>
+    <text class="label" x="69" y="210">Автоназначение выключено</text>
+    <text class="body" x="69" y="240">Елена выбирает «Эксплуатация».</text>
+    <text class="body" x="69" y="267">До её решения поручение не отправят.</text>
+  </g>
+  <g id="automatic"><rect x="54" y="300" width="464" height="103" rx="10" fill="#fff" stroke="#a5bbc6"/>
+    <text class="label" x="69" y="331">Автоназначение включено</text>
+    <text class="body" x="69" y="361">Программа сама назначает эксплуатацию.</text>
+    <text class="body" x="69" y="388">Елене не надо подтверждать выбор.</text>
+  </g>
+  <g aria-hidden="true"><path class="edge" d="M518 231h22v184h-40v15"/><path class="wire" d="M518 352h22"/><circle cx="540" cy="352" r="3" fill="#426879"/></g>
+  <g id="repair"><rect x="20" y="433" width="520" height="100" rx="10" fill="#e7f4ef" stroke="#9ac8b9"/>
+    <text class="label" x="34" y="463">Илья из эксплуатации получает задачу</text>
+    <text class="body" x="34" y="492">Он чинит кран и закрывает задачу. Ирина</text>
+    <text class="body" x="34" y="519">видит в карточке «Завершена».</text>
+  </g>
+</svg>

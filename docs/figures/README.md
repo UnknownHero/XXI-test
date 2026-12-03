@@ -1,6 +1,7 @@
 # Иллюстрации к руководству
 
 - **Для первого знакомства:** [что происходит с заявкой о принтере](delivery.png) ([SVG](delivery.svg)). От номера у Анны до ремонта у Павла — пять шагов сверху вниз.
+- **Для разбора отдельных ситуаций:** [пять коротких схем с пояснениями](../scenarios.md). Исходники: [кран](tap-routing.svg), [вопрос Анне](author-question.svg), [чат Олега](chat-handoff.svg), [повтор подачи](receipt-retry.svg) и [повтор доставки](delivery-retry.svg).
 - **Для разработчика:** [тот же процесс со всеми развилками](delivery-technical.png) ([SVG](delivery-technical.svg)). Здесь показаны чат, права доступа, ручное и автоматическое решение, ответы очереди и повторы.
 - [Какие записи связаны с одной заявкой](records.svg)
 - [Где заканчивается работа Pi и начинается решение человека](agent.svg)
@@ -10,8 +11,8 @@
 Чтобы обновить PNG после правки, выполните из корня проекта (нужен `rsvg-convert` из librsvg):
 
 ```sh
-for name in delivery delivery-technical records agent; do
-  rsvg-convert --zoom=2 "docs/figures/$name.svg" -o "docs/figures/$name.png"
+for source in docs/figures/*.svg; do
+  rsvg-convert --zoom=2 "$source" -o "${source%.svg}.png"
 done
 ```
 

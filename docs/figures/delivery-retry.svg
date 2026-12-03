@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="568" viewBox="0 0 560 568" role="img" aria-labelledby="title desc" xml:lang="ru">
+  <title id="title">Поручение дошло до ИТ?</title>
+  <desc id="desc">Елена уже выбрала ИТ. Если очередь не приняла поручение, после восстановления приложение доставит его и появится одна задача. Если ИТ уже приняла задачу, но подтверждение потерялось, повтор вернёт подтверждение той же задачи. Если под тем же номером у ИТ другой текст, автоматические попытки остановятся. Елена сверит запись с ИТ и возобновит доставку после исправления.</desc>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 10 5 0 10 2 5z" fill="#426879"/></marker></defs>
+  <style>
+    text { font-family: Arial, 'Liberation Sans', sans-serif; fill: #183649 }
+    .title { font-size: 30px; font-weight: 700 } .label { font-size: 24px; font-weight: 700 }
+    .body { font-size: 22px; fill: #304b5c }
+    .edge { fill: none; stroke: #426879; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; marker-end: url(#arrow) }
+  </style>
+  <rect x="1" y="1" width="558" height="566" rx="14" fill="#fff" stroke="#bfd0d8" stroke-width="2"/>
+  <g aria-hidden="true" transform="translate(20 16)"><rect width="36" height="36" rx="8" fill="#e6f1f5"/><path d="M5 10h26v18H5z M5 10l13 10 13-10 M5 28l9-10m17 10-9-10" fill="none" stroke="#315c71" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></g>
+  <text class="title" x="68" y="44">Поручение дошло до ИТ?</text>
+  <path d="M20 62h520" stroke="#c9d8de"/>
+  <g id="assignment"><rect x="20" y="78" width="520" height="80" rx="10" fill="#edf4f7"/>
+    <text class="body" x="34" y="110">Номер у Анны есть. Елена уже выбрала ИТ,</text>
+    <text class="body" x="34" y="138">но подтверждения от службы пока нет.</text>
+  </g>
+  <g aria-hidden="true"><path class="edge" d="M32 158v294h19"/><path class="edge" d="M32 210h19"/><path class="edge" d="M32 331h19"/></g>
+  <g id="not-received"><rect x="54" y="179" width="486" height="103" rx="10" fill="#fff5e3" stroke="#d7b580"/>
+    <text class="label" x="69" y="210">ИТ пока не принимает поручения</text>
+    <text class="body" x="69" y="240">Задачи нет. Приложение повторит отправку.</text>
+    <text class="body" x="69" y="267">Связь вернётся — у ИТ будет одна задача.</text>
+  </g>
+  <g id="received"><rect x="54" y="300" width="486" height="103" rx="10" fill="#e7f4ef" stroke="#9ac8b9"/>
+    <text class="label" x="69" y="331">ИТ приняла задачу, но ответ пропал</text>
+    <text class="body" x="69" y="361">При повторе ИТ сверит номер поручения</text>
+    <text class="body" x="69" y="388">и подтвердит ту же задачу. Второй не будет.</text>
+  </g>
+  <g id="conflict"><rect x="54" y="421" width="486" height="127" rx="10" fill="#fff0ee" stroke="#d1a09d"/>
+    <text class="label" x="69" y="452">Под этим номером у ИТ другой текст</text>
+    <text class="body" x="69" y="482">Отправка остановится. Елена сверит запись</text>
+    <text class="body" x="69" y="509">с ИТ. После исправления она возобновит</text>
+    <text class="body" x="69" y="536">доставку из карточки.</text>
+  </g>
+</svg>

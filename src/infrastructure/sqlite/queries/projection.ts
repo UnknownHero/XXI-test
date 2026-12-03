@@ -39,6 +39,9 @@ export const cardColumns = `
   tickets.manual, tickets.requestedService, tickets.dispatcherClaimed, tickets.suggestedResponder,
   tickets.attempts, tickets.lastError, tickets.updatedAt,
   ${ticketTitleSql} AS title, COALESCE(tickets.fieldState, knowledge.template) AS template,
+  CASE WHEN status='requested_info' OR (status IN ('delivered','in_progress') AND currentQuestion IS NOT NULL)
+    THEN (SELECT MAX(h.sequence) FROM ticket_history h
+    WHERE h.ticketId=tickets.id AND h.status IN ('question_sent','requested_info')) END AS questionRevision,
   CASE WHEN status IN ('registered','queued') AND ${expired}
     THEN strftime('%Y-%m-%dT%H:%M:%fZ',leaseUntil/1000.0,'unixepoch')
     WHEN status IN ('registered','queued') AND dueAt>0 AND leaseToken IS NULL

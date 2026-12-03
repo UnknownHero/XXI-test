@@ -15,9 +15,17 @@ test('E06: диспетчер передаёт ручную заявку пом�
   await expect(log).toBeVisible()
   await expect(nestedComposer).toHaveCount(0)
   await expect(author).toContainText(/От:\s*Анна/)
-  await author.getByLabel('Кому', { exact: true }).selectOption('dispatcher')
-  await author.getByLabel('Описание или дополнение').fill('Нужны 3 шприца стандартных')
-  await author.getByRole('button', { name: 'Передать диспетчеру' }).click()
+  await expect(author.getByRole('combobox', { name: 'Шаблон формы' })).toHaveCount(0)
+  const draft = 'Нужны 3 шприца стандартных'
+  const description = author.getByLabel('Описание или дополнение')
+  await description.fill(draft)
+  for (const recipient of ['ИТ', 'Эксплуатация', 'agent', 'dispatcher']) {
+    await author.getByLabel('Кому', { exact: true }).selectOption(recipient)
+    await expect(author.getByRole('button', { name: 'Отправить', exact: true })).toBeVisible()
+    await expect(description).toHaveValue(draft)
+    await expect(log).not.toContainText(draft)
+  }
+  await author.getByRole('button', { name: 'Отправить', exact: true }).click()
   const phase = main.locator('[data-current-phase]')
   await expect(phase).toHaveAttribute('data-current-phase', 'manual_review')
 
@@ -39,10 +47,11 @@ test('E06: диспетчер передаёт ручную заявку пом�
   const before = await history.count()
   await to.selectOption('agent')
   await text.fill(note)
-  for (const [value, label] of [['message', 'Отправить сообщение'], ['agent', 'Передать ИИ']]) {
+  await expect(to.locator('option[value="Уточнение"]')).toHaveText('Автор заявки')
+  for (const value of ['message', 'Уточнение', 'ИТ', 'Эксплуатация', 'agent']) {
     await to.selectOption(value)
     await expect(send).toHaveCount(1)
-    await expect(send).toHaveAccessibleName(label)
+    await expect(send).toHaveAccessibleName('Отправить')
     await expect(text).toHaveValue(note)
     await expect(history).toHaveCount(before)
     await expect(phase).toHaveAttribute('data-current-phase', 'manual_review')
@@ -66,9 +75,11 @@ test('E06: диспетчер передаёт ручную заявку пом�
   // Keep the dispatcher composer present after delivery: hiding the whole
   // composer on an unclaimed ticket would not exercise its recipient policy.
   await to.selectOption('take')
-  await form.getByRole('button', { name: 'Взять в работу' }).click()
+  await expect(phase).toHaveAttribute('data-current-phase', 'author_wait')
+  await expect(log.locator('[data-history-phase="dispatcher_claimed"]')).toHaveCount(0)
+  await form.getByRole('button', { name: 'Взять в работу', exact: true }).click()
   await to.selectOption('Эксплуатация')
-  await form.getByRole('button', { name: 'Отправить в службу · Эксплуатация' }).click()
+  await form.getByRole('button', { name: 'Отправить', exact: true }).click()
   await expect(log.locator('[data-history-phase="delivered"]')).toBeVisible()
   await expect(to).toBeVisible()
   await expect(to.locator('option[value="agent"]')).toHaveCount(0)

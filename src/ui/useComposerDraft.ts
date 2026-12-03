@@ -1,95 +1,122 @@
 import { useRef, useState } from 'react'
-import type { ManualFormOptions } from '../domain/forms'
-import type { ChatTemplate } from '../domain/knowledge'
+import type { FormCard, ManualFormOptions } from '../domain/forms'
 import { fieldAnswersText, fieldSpecsFor, validateFormFields } from '../field-schema'
-import type { FieldTemplate } from './TypedFields'
 
-type Selection = {
-  schema: FieldTemplate
-  publishedVersion: number | null
+type FormDraft = {
+  card: FormCard
   initial: Record<string, string>
-  errors?: Record<string, string>
+  errors: Record<string, string>
+  edits: Record<string, string>
 }
 
-// Snapshot the schema and prefilled values the author actually saw. A poll or
-// a change of recipient must never replace fields in an in-progress answer.
-export function useComposerDraft(
-  suggested?: ChatTemplate | null,
-  options?: ManualFormOptions | null,
-) {
-  const [picked, setPicked] = useState<Selection | null>(null)
+export function useComposerDraft(turn: string, options: ManualFormOptions | null) {
   const [text, setText] = useState('')
-  const [allEdits, setEdits] = useState<Record<string, Record<string, string>>>({})
+  const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const [forms, setForms] = useState<Record<string, FormDraft>>({})
   const generation = useRef(0)
-  const selected = picked?.schema.id ?? ''
-  const card = picked?.schema
-  const edits = allEdits[selected]
-  const current = { ...picked?.initial, ...edits }
+  const assigned = options?.form
+  const key = assigned
+    ? JSON.stringify([
+        turn,
+        options.revision,
+        assigned.id,
+        assigned.version,
+        assigned.title,
+        assigned.fields,
+        fieldSpecsFor(assigned),
+      ])
+    : null
+  const picked = key && selectedKey === key ? forms[key] : undefined
+  const card = picked?.card
+  // Loading, replacing or withdrawing the offer must not activate a hidden text draft.
+  const needsModeChoice = selectedKey !== null && !picked
+  const current = { ...picked?.initial, ...picked?.edits }
   const values = Object.fromEntries(
-    (card?.fields ?? [])
-      .filter((key) => Object.hasOwn(current, key))
-      .map((key) => [key, current[key]]),
+    (card?.fields ?? []).filter((k) => Object.hasOwn(current, k)).map((k) => [k, current[k]]),
   )
   const checked = card ? validateFormFields(card, values) : null
-  const body = [
-    card?.title,
-    card && checked && fieldAnswersText(card, checked.answers),
-    text.trim(),
-  ]
-    .filter(Boolean)
-    .join('\n')
+  const body =
+    card && checked
+      ? [card.title, fieldAnswersText(card, checked.answers)].filter(Boolean).join('\n')
+      : needsModeChoice
+        ? ''
+        : text.trim()
+  // Retired answers stay available to copy, never as input to the next schema.
+  const retired = Object.entries(forms).filter(([k, f]) => k !== key && Object.keys(f.edits).length)
+  const empty = selectedKey === null && !text.trim()
+  const inactiveDraft =
+    !!(card && text.trim()) ||
+    Object.entries(forms).some(([k, f]) => (!card || k !== key) && Object.keys(f.edits).length > 0)
+  const hasDraft = !empty || inactiveDraft
 
-  function select(id: string) {
+  function select(mode: 'text' | 'form') {
     generation.current++
-    const active = suggested?.id === id ? suggested : null
-    const published = options?.cards.find((c) => c.id === id)
-    const schema = active ?? published
-    if (!schema) return setPicked(null)
-    const samePublication =
-      published &&
-      published.title === schema.title &&
-      JSON.stringify(fieldSpecsFor(published)) === JSON.stringify(fieldSpecsFor(schema))
-    const preferred = options?.preferredTemplateId === id ? options : null
-    const inherited = { ...preferred?.initialAnswers, ...active?.answers }
-    setPicked({
-      schema,
-      publishedVersion: samePublication ? published.version : null,
-      initial: Object.fromEntries(
-        schema.fields
-          .filter((key) => Object.hasOwn(inherited, key))
-          .map((key) => [key, inherited[key]]),
-      ),
-      errors: { ...preferred?.initialErrors, ...active?.errors },
-    })
+    if (mode === 'text') return setSelectedKey(null)
+    if (!key || !assigned || !options) return
+    setForms((old) =>
+      old[key]
+        ? old
+        : {
+            ...old,
+            [key]: {
+              card: assigned,
+              initial: options.initialAnswers,
+              errors: options.initialErrors,
+              edits: {},
+            },
+          },
+    )
+    setSelectedKey(key)
   }
   function clearIfCurrent(sentGeneration: number) {
-    if (generation.current !== sentGeneration) return
+    if (generation.current !== sentGeneration) return false
     generation.current++
-    setPicked(null)
-    setText('')
-    setEdits({})
+    if (card && key) {
+      setForms((old) => {
+        const next = { ...old }
+        delete next[key]
+        return next
+      })
+      setSelectedKey(null)
+    } else setText('')
+    return true
   }
   return {
-    selected,
+    key,
     card,
     text,
     body,
-    edits,
+    retired,
+    hasDraft,
+    inactiveDraft,
+    needsModeChoice,
+    edits: picked?.edits,
     values,
     generation,
     checked,
     select,
-    publishedVersion: picked?.publishedVersion ?? null,
     errors: picked?.errors,
-    empty: !picked && !text.trim(),
-    complete: !checked || (!checked.missingFields.length && !Object.keys(checked.errors).length),
+    empty,
+    complete:
+      !checked ||
+      (!checked.missingFields.length &&
+        !Object.keys(checked.errors).length &&
+        !Object.keys(picked!.errors).some(
+          (k) => card!.fields.includes(k) && !Object.hasOwn(picked!.edits, k),
+        )),
     write(value: string) {
       generation.current++
+      // A late options refresh must not switch away from newly typed text.
+      setSelectedKey(null)
       setText(value)
     },
     change(field: string, value: string) {
+      if (!key || !picked) return
       generation.current++
-      setEdits((old) => ({ ...old, [selected]: { ...old[selected], [field]: value } }))
+      setForms((old) => ({
+        ...old,
+        [key]: { ...picked, edits: { ...old[key].edits, [field]: value } },
+      }))
     },
     clearIfCurrent,
   }

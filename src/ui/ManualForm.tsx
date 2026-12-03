@@ -66,22 +66,36 @@ function AuthorComposer(props: ChatProps | TicketProps) {
   const kind = chat ? 'chat' : 'ticket'
   const mode = ticket ? ticketMode(ticket) : 'chat'
   const supplement = mode === 'supplement'
-  const turn =
-    mode === 'question' || supplement
-      ? `${mode}:${ticket!.history.filter((h) => h.status === 'question_sent').length}`
-      : mode
+  const questionId = ticket?.questionRevision ?? 0
+  const turn = mode === 'question' || supplement ? `${mode}:${questionId}` : mode
+  const baseRevision = chat
+    ? `chat:${id}`
+    : mode === 'question'
+      ? `requested_info:${questionId}`
+      : supplement
+        ? `supplement:${questionId}`
+        : 'registered:0'
+  // Pausing/resuming an agent is not a new turn: a started intake form stays editable.
   const full = !['handoff', 'readOnly'].includes(mode)
-  const hasOptions =
-    full && !supplement && (mode !== 'intake' || phaseOf(ticket!) === 'agent_unavailable')
   const options = useResource<ManualFormOptions | null>(
-    `${kind}:${id}:${turn}:${hasOptions}:${chat?.messages.length ?? ''}`,
-    () => (hasOptions ? api('manualFormOptions', { kind, id }) : Promise.resolve(null)),
+    JSON.stringify([
+      kind,
+      id,
+      turn,
+      ticket?.currentQuestion,
+      (chat ?? ticket)?.template,
+      chat?.messages.length,
+    ]),
+    () => (full ? api('manualFormOptions', { kind, id }) : Promise.resolve(null)),
     null,
-    0,
+    full ? 3500 : 0,
   )
-  const data = options.data
-  const suggested = (chat ?? ticket)?.template
-  const draft = useComposerDraft(suggested, data)
+  // Detail and options poll independently. Never authorize a draft for question A
+  // using question B's revision, even when both questions have the same wording.
+  const observed = options.data?.revision
+  const inSync = !observed || observed === baseRevision || observed.startsWith(baseRevision + ':')
+  const data = inSync ? options.data : null
+  const draft = useComposerDraft(turn, data)
   const [target, setTarget] = useState<{ to: Recipient; turn: string } | null>(null)
   const defaultTo: Recipient = supplement
     ? 'thread'
@@ -90,7 +104,7 @@ function AuthorComposer(props: ChatProps | TicketProps) {
       : 'dispatcher'
   // Untouched new turns can pick a sensible default. A dirty draft never silently
   // changes recipient: if its turn expired, explicitly choose where to reuse it.
-  const to = target?.turn === turn ? target.to : !draft.empty && target ? '' : defaultTo
+  const to = target?.turn === turn ? target.to : draft.hasDraft && target ? '' : defaultTo
   const mark = () => {
     if (to && target?.turn !== turn) setTarget({ to, turn })
   }
@@ -100,16 +114,20 @@ function AuthorComposer(props: ChatProps | TicketProps) {
   const saved = !!chat?.messages.some((m) => m.role === 'user')
   const retry = agent && !!chat?.pending
   const confirm = agent && !retry && !!chat?.draftVersion && !!chat.draft && draft.empty
-  const bareHandoff = mode === 'handoff' || (mode === 'intake' && !hasOptions && draft.empty)
+  const bareHandoff =
+    mode === 'handoff' ||
+    (mode === 'intake' && phaseOf(ticket!) !== 'agent_unavailable' && !draft.hasDraft)
   const readOnly = !full || bareHandoff
-  const showFields = !readOnly || !draft.empty
+  const showFields = !readOnly || draft.hasDraft
   const limit = chat || mode === 'intake' ? 4000 : 2000
   const manual = useOperation()
   const helper = useOperation()
   const busy = manual.busy || ('busy' in props && props.busy)
-  const [attempt, setAttempt] = useState<{ key: string; body: string; generation: number } | null>(
-    null,
-  )
+  const [attempt, setAttempt] = useState<{
+    key: string
+    body: string
+    acknowledge: () => void
+  } | null>(null)
   const receipt = useRef<{ signature: string; requestId: string } | null>(null)
 
   useEffect(() => {
@@ -122,55 +140,45 @@ function AuthorComposer(props: ChatProps | TicketProps) {
       )
     )
       return
-    draft.clearIfCurrent(attempt.generation)
+    attempt.acknowledge()
     setAttempt(null)
   }, [chat, attempt])
 
-  // Plain handoff must not wait for a model or the template catalogue. For
+  // Plain handoff must not wait for a model or form options. For
   // ticket questions the revision comes from the server, not from local time.
-  const revision =
-    data?.revision ?? (chat ? 'chat:' + id : mode === 'intake' ? 'registered:0' : null)
-  const handOnly = bareHandoff || (mode === 'intake' && draft.empty)
+  const revision = data?.revision ?? (inSync && chat && !chat.template ? baseRevision : null)
+  const handOnly = bareHandoff || (mode === 'intake' && !draft.hasDraft)
   const hasContent = Boolean(draft.body || (!agent && chat && saved && draft.empty))
   const canWrite = !!to && (!agent || allowAgent) && (!supplement || to === 'thread')
   const enabled =
     !busy &&
     (handOnly ||
-      (canWrite &&
+      (inSync &&
+        !draft.needsModeChoice &&
+        canWrite &&
         !(agent && helper.busy) &&
         (confirm ||
           (retry
             ? !chat?.pending?.busy && draft.empty
             : draft.complete &&
+              (!draft.card || !options.error) &&
               draft.body.length <= limit &&
               hasContent &&
               (agent || supplement || !!revision)))))
-  const label =
-    bareHandoff && !draft.empty
-      ? 'Передать сохранённую заявку диспетчеру'
-      : supplement
-        ? 'Отправить дополнение'
-        : retry
-          ? 'Повторить запрос'
-          : confirm
-            ? 'Зарегистрировать заявку'
-            : agent
-              ? 'Отправить помощнику'
-              : department
-                ? department === 'ИТ'
-                  ? 'Запросить ИТ'
-                  : 'Запросить Эксплуатацию'
-                : !to && !handOnly
-                  ? 'Выберите адресата'
-                  : 'Передать диспетчеру'
+  const label = bareHandoff
+    ? 'Передать сохранённую заявку диспетчеру'
+    : retry
+      ? 'Повторить запрос'
+      : confirm
+        ? 'Зарегистрировать заявку'
+        : 'Отправить'
 
   function submit(e: FormEvent) {
     e.preventDefault()
     if (!enabled || mode === 'readOnly') return
     const generation = draft.generation.current
     const clear = () => {
-      draft.clearIfCurrent(generation)
-      setTarget(null)
+      if (draft.clearIfCurrent(generation) && !draft.inactiveDraft) setTarget(null)
     }
     if (handOnly && ticket) {
       void manual.run(async () =>
@@ -189,7 +197,11 @@ function AuthorComposer(props: ChatProps | TicketProps) {
             props.onChat(await api('say', { id, text, messageId }))
           } else {
             const messageId = attempt?.body === draft.body ? attempt.key : uid()
-            setAttempt({ key: messageId, body: draft.body, generation })
+            setAttempt({
+              key: messageId,
+              body: draft.body,
+              acknowledge: () => draft.clearIfCurrent(generation),
+            })
             props.onChat(await api('say', { id, text: draft.body, messageId }))
           }
         } finally {
@@ -200,13 +212,12 @@ function AuthorComposer(props: ChatProps | TicketProps) {
       props.onAnswer(draft.body, clear)
     } else if (revision) {
       void manual.run(async () => {
-        const published = draft.card && draft.publishedVersion !== null
         const payload = {
           revision,
-          templateId: published ? draft.selected : null,
-          templateVersion: draft.publishedVersion,
-          answers: published ? { ...draft.values, ...draft.checked!.answers } : {},
-          text: draft.card && !published ? draft.body : draft.text.trim(),
+          templateId: draft.card?.id ?? null,
+          templateVersion: draft.card?.version ?? null,
+          answers: draft.card ? { ...draft.values, ...draft.checked!.answers } : {},
+          text: draft.card ? '' : draft.body,
           ...(chat ? { requestedService: department } : {}),
           ...(chat && attempt?.body === draft.body ? { previousMessageId: attempt.key } : {}),
         }
@@ -223,7 +234,7 @@ function AuthorComposer(props: ChatProps | TicketProps) {
       })
     }
   }
-  if (mode === 'readOnly' && draft.empty) return null
+  if (mode === 'readOnly' && !draft.hasDraft) return null
   const number = (chat ?? ticket)!.number
   const isLocked = busy || readOnly
   return (
@@ -317,8 +328,8 @@ function AuthorComposer(props: ChatProps | TicketProps) {
                 {confirm
                   ? 'Готовый черновик будет зарегистрирован под этим номером.'
                   : agent
-                    ? 'Сообщение и заполненные поля получит ИИ-помощник.'
-                    : 'Сообщение и заполненные поля получит диспетчер для ручного разбора.'}
+                    ? 'Ответ получит ИИ-помощник.'
+                    : 'Ответ получит диспетчер для ручного разбора.'}
               </small>
             )}
           {agent && (chat ?? ticket)?.agentPaused && (
@@ -330,83 +341,93 @@ function AuthorComposer(props: ChatProps | TicketProps) {
           {supplement && (
             <small>Дополнение к вопросу в этой заявке. Повторной доставки не будет.</small>
           )}
-          {suggested && !draft.selected && (
-            <small>
-              Предложен шаблон «{suggested.title}». Можно также ответить своими словами.
+          {draft.retired.map(([key, old]) => (
+            <section key={key}>
+              <strong>Неотправленные поля прежней формы «{old.card.title}»</strong>
+              <p>Эти сведения можно скопировать. Они не будут отправлены.</p>
+              <dl>
+                {old.card.fields.map((field) => (
+                  <div key={field}>
+                    <dt>{field}</dt>
+                    <dd>{old.edits[field] ?? old.initial[field]}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+          {!inSync && (
+            <small role="status">
+              Вопрос изменился. Дождитесь обновления карточки, прежде чем отправлять ответ.
             </small>
           )}
-          <label className="wb-field">
-            Описание или дополнение
-            <Textarea
-              className="wb-textarea small"
-              placeholder="Напишите ответ выбранному адресату…"
-              maxLength={limit}
-              value={draft.text}
-              readOnly={readOnly}
-              disabled={busy}
-              onChange={(e) => {
-                mark()
-                draft.write(e.target.value)
-              }}
-            />
-          </label>
-          <div className="reply-template" role="group" aria-label="Поля к сообщению">
-            <label className="wb-field">
-              Шаблон формы
-              <select
-                className="wb-select"
-                aria-label="Шаблон формы"
-                disabled={isLocked}
-                value={draft.selected}
-                onChange={(e) => {
-                  if (e.target.value === ':reload') return options.refresh()
-                  mark()
-                  draft.select(e.target.value)
-                }}
-              >
-                <option value="">Без шаблона — свободный текст</option>
-                {suggested && <option value={suggested.id}>{suggested.title}</option>}
-                {!supplement &&
-                  data?.cards
-                    .filter((c) => c.id !== suggested?.id)
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.title}
-                      </option>
-                    ))}
-                {draft.card &&
-                  draft.selected !== suggested?.id &&
-                  (supplement || !data?.cards.some((c) => c.id === draft.selected)) && (
-                    <option value={draft.selected}>{draft.card.title}</option>
+          {(data?.form || (draft.needsModeChoice && !readOnly)) && (
+            <div className="reply-template">
+              <label className="wb-field">
+                Способ ответа
+                <select
+                  className="wb-select"
+                  aria-label="Способ ответа"
+                  disabled={isLocked || !inSync || options.loading}
+                  value={draft.needsModeChoice ? '' : draft.card ? 'form' : 'text'}
+                  onChange={(e) => {
+                    mark()
+                    draft.select(e.target.value === 'form' ? 'form' : 'text')
+                  }}
+                >
+                  {draft.needsModeChoice && (
+                    <option value="" disabled>
+                      Выберите способ ответа
+                    </option>
                   )}
-                {(options.error || data?.catalogError || manual.error) && (
-                  <option value=":reload">Обновить список шаблонов</option>
-                )}
-              </select>
-            </label>
-            {draft.card && (
-              <TypedFields
-                key={draft.selected}
-                card={draft.card}
-                values={draft.values}
-                edited={draft.edits}
-                originalErrors={draft.errors}
-                showMissing
-                disabled={isLocked}
-                onChange={(field, value) => {
+                  <option value="text">Текстом</option>
+                  {data?.form && <option value="form">По форме</option>}
+                </select>
+              </label>
+              {data?.form && <strong>{data.form.title}</strong>}
+            </div>
+          )}
+          {draft.needsModeChoice ? (
+            <small role="status">
+              Прежняя форма не выбрана для текущего шага. Её поля не будут отправлены.
+            </small>
+          ) : !draft.card ? (
+            <label className="wb-field">
+              Описание или дополнение
+              <Textarea
+                className="wb-textarea small"
+                placeholder="Напишите ответ выбранному адресату…"
+                maxLength={limit}
+                value={draft.text}
+                readOnly={readOnly}
+                disabled={busy}
+                onChange={(e) => {
                   mark()
-                  draft.change(field, value)
+                  draft.write(e.target.value)
                 }}
               />
-            )}
-          </div>
+            </label>
+          ) : (
+            <TypedFields
+              key={draft.key}
+              card={draft.card}
+              values={draft.values}
+              edited={draft.edits}
+              originalErrors={draft.errors}
+              showMissing
+              disabled={isLocked}
+              onChange={(field, value) => {
+                mark()
+                draft.change(field, value)
+              }}
+            />
+          )}
           {draft.body.length > limit && (
             <small>Сократите сообщение до {limit} знаков вместе с названиями полей.</small>
           )}
           {chat?.draft && agent && (
             <small>
-              Проверьте черновик. Для регистрации оставьте описание пустым и не выбирайте шаблон.
-              Для исправления отправьте изменения помощнику.
+              Проверьте черновик. Для регистрации не вводите новый ответ. Для исправления отправьте
+              изменения помощнику.
             </small>
           )}
           {saved && !agent && (
@@ -418,7 +439,6 @@ function AuthorComposer(props: ChatProps | TicketProps) {
               измените получателя.
             </small>
           )}
-          {data?.catalogError && <small>{data.catalogError}</small>}
           {options.error && <Alert>{options.error}</Alert>}
         </>
       )}

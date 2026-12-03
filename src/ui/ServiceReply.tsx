@@ -102,7 +102,7 @@ export function ServiceReply({
       </label>
       <div className="kx-actions">
         <Button type="submit" className="wb-primary" disabled={blocked}>
-          {stale ? 'Выберите действие заново' : move ? next : 'Отправить сообщение'}
+          {stale ? 'Выберите действие заново' : move ? next : 'Отправить'}
         </Button>
       </div>
       {op.error && <Alert>{op.error}</Alert>}

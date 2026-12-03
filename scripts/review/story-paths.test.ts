@@ -90,7 +90,7 @@ test('От сообщения сотрудника до «Завершена»',
     const card = composer(elena, n)
     await card.getByRole('combobox', { name: 'Кому', exact: true }).selectOption(to)
     if (text) await card.getByRole('textbox').fill(text)
-    await card.locator('button[type="submit"]').click()
+    await card.getByRole('button', { name: 'Отправить', exact: true }).click()
   }
   async function close(p: Page, key: string, n: string) {
     const read = () => receipt(key, n)
@@ -129,8 +129,11 @@ test('От сообщения сотрудника до «Завершена»',
       assert.equal((await receiver.tasks()).length, 0)
       await open(anna, urgent.number)
       const form = composer(anna, urgent.number)
-      await expect(form.getByRole('combobox', { name: 'Кому' })).toHaveValue('dispatcher')
-      await form.getByRole('button', { name: 'Передать диспетчеру' }).click()
+      // The 503 leaves a saved ticket. An addition is optional and the author sees no catalogue.
+      await expect(form.getByRole('combobox', { name: 'Кому', exact: true })).toHaveValue('dispatcher')
+      await expect(form.getByRole('textbox', { name: 'Описание или дополнение' })).toHaveValue('')
+      await expect(form.getByRole('combobox', { name: 'Шаблон формы' })).toHaveCount(0)
+      await form.getByRole('button', { name: 'Отправить', exact: true }).click()
       await until(
         'ручной разбор',
         async () => (await receipt(dispatcher, urgent.number)).phase === 'manual_review',
@@ -198,13 +201,13 @@ test('От сообщения сотрудника до «Завершена»',
       try {
         const form = composer(irina, handoff)
         await form.getByRole('textbox', { name: 'Описание или дополнение' }).fill('Нужны ножницы')
-        await form.getByRole('button', { name: 'Отправить помощнику', exact: true }).click()
+        await form.getByRole('button', { name: 'Отправить', exact: true }).click()
         await until('чат сохранён при сбое', () => agent.state.chatFailures > failures)
         await expect(
           transcript(irina, handoff).getByText('Нужны ножницы', { exact: true }),
         ).toHaveCount(1)
         await form.getByRole('combobox', { name: 'Кому' }).selectOption('dispatcher')
-        await form.getByRole('button', { name: 'Передать диспетчеру' }).click()
+        await form.getByRole('button', { name: 'Отправить', exact: true }).click()
         await expect(irina.getByRole('heading', { name: 'Карточка заявки' })).toBeVisible()
         await open(elena, handoff)
         const recipient = composer(elena, handoff).getByRole('combobox', {
@@ -213,7 +216,7 @@ test('От сообщения сотрудника до «Завершена»',
         })
         await recipient.selectOption('agent')
         await expect(
-          composer(elena, handoff).getByRole('button', { name: 'Передать ИИ', exact: true }),
+          composer(elena, handoff).getByRole('button', { name: 'Отправить', exact: true }),
         ).toBeVisible()
         await dispatch(handoff, 'message', 'Уточняю заказ.')
         const log = transcript(elena, handoff)
@@ -269,12 +272,13 @@ test('От сообщения сотрудника до «Завершена»',
       const n = (await oleg.locator('.wb-thread .wb-id-tag').innerText()).trim()
       const form = composer(oleg, n)
       const input = form.getByRole('textbox', { name: 'Описание или дополнение' })
-      const send = form.getByRole('button', { name: 'Отправить помощнику', exact: true })
+      const send = form.getByRole('button', { name: 'Отправить', exact: true })
       const failures = agent.state.chatFailures
       agent.state.available = false
       await input.fill('Нужны шприцы')
       await send.click()
       await until('503 в чате', () => agent.state.chatFailures > failures)
+      await expect(form.getByRole('button', { name: 'Повторить запрос', exact: true })).toBeVisible()
       assert.equal((await fetch(api + '/' + n, { headers: { 'X-API-Key': rehab } })).status, 404)
       agent.state.available = true
       const log = transcript(oleg, n)

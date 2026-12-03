@@ -163,6 +163,18 @@ export function TicketDetail({
               busy={op.busy}
               actor={actor}
               decide={decide}
+              askWithForm={(form, expectedVersion, onSent) =>
+                void op.run(async () => {
+                  const next = await api('askWithForm', {
+                    id,
+                    templateId: form.id,
+                    templateVersion: form.version,
+                    expectedVersion,
+                  })
+                  onSent()
+                  update(next)
+                })
+              }
               delegate={(text, eventId, expectedVersion, onSent) =>
                 void op.run(async () => {
                   const next = await api('delegateToAgent', { id, text, eventId, expectedVersion })

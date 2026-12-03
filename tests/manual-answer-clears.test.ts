@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { append, newChat } from '../src/infrastructure/sqlite/conversations.ts'
+import { getDb } from '../src/engine/db.ts'
 import { manualFormOptions, submitManualForm } from '../src/manual-form.ts'
 
 test('optional clears mask collected values and errors across partial retries; omissions preserve answers', async (t) => {
@@ -24,14 +25,20 @@ test('optional clears mask collected values and errors across partial retries; o
     fields: fieldSpecs.map((f) => f.label),
     fieldSpecs,
   }
-  t.mock.method(globalThis, 'fetch', async () => Response.json([card]))
   const actor = 'admin_mhc'
   const target = { kind: 'chat' as const, id: newChat(actor).id }
   append(target.id, 'user', 'Комментарий: старый\nВыбор: А\nДата: ошибка\nОтдел: ИТ')
+  getDb()
+    .prepare('INSERT INTO chat_knowledge(chat_id,template) VALUES(?,?)')
+    .run(
+      target.id,
+      JSON.stringify({ ...card, status: 'verified', description: '', missingFields: [] }),
+    )
+  const { revision } = await manualFormOptions(actor, target)
   const submit = (answers: Record<string, string | string[]>) =>
     submitManualForm(actor, target, {
       requestId: 'repair',
-      revision: 'chat:' + target.id,
+      revision,
       templateId: card.id,
       templateVersion: card.version,
       answers,

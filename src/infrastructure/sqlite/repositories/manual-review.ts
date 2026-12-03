@@ -1,9 +1,15 @@
+import type { ChatTemplate } from '../../../domain/knowledge.ts'
 import type { Service } from '../../../domain/ticket.ts'
 import type { Account } from '../../../domain/access.ts'
 import { getDb, writeConnection } from '../connection.ts'
 import { append } from '../conversations.ts'
 
 export const manualReview = {
+  attachQuestionForm(id: string, template: ChatTemplate) {
+    writeConnection()
+      .prepare('UPDATE tickets SET manual=1,fieldState=? WHERE id=?')
+      .run(JSON.stringify(template), id)
+  },
   claimThread(id: string, note: string) {
     const db = writeConnection(),
       at = new Date().toISOString()

@@ -12,7 +12,8 @@ export const dispatch: DispatchRepository = {
   readContext(id) {
     const row = getDb()
       .prepare(
-        `SELECT t.originalText, coalesce(t.fieldState,k.template) AS template,
+        `SELECT t.originalText, CASE WHEN json_extract(t.fieldState,'$.assignedQuestion') IS NOT NULL
+          THEN k.template ELSE coalesce(t.fieldState,k.template) END AS template,
       (SELECT CASE WHEN h.status='question_sent' THEN h.text END FROM ticket_history h
         WHERE h.ticketId=t.id AND h.status IN ('question_sent','agent_delegated') ORDER BY h.sequence DESC LIMIT 1) AS question,
       (SELECT h.text FROM ticket_history h WHERE h.ticketId=t.id AND h.status='author_replied'

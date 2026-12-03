@@ -8,7 +8,9 @@ export const manualFormInput = z
   .strictObject({
     requestId: z.string().regex(/^[a-zA-Z0-9_-]{1,120}$/),
     revision: z.string().min(1).max(250),
-    templateId: z.string().max(81).nullable(),
+    templateId: z
+      .union([z.string().max(81), z.string().startsWith('proposal:').max(109)])
+      .nullable(),
     templateVersion: z.int().positive().nullable(),
     answers: z
       .record(z.string().min(1).max(100), answer)
@@ -17,10 +19,10 @@ export const manualFormInput = z
     previousMessageId: identifier.optional(),
     requestedService: z.enum(services).nullish(),
   })
-  .refine((value) =>
-    value.templateId === null
-      ? value.templateVersion === null && Object.keys(value.answers).length === 0
-      : value.templateVersion !== null,
+  .refine(
+    (value) =>
+      value.templateId !== null ||
+      (value.templateVersion === null && Object.keys(value.answers).length === 0),
   )
 
 export function parseManualForm(value: unknown) {

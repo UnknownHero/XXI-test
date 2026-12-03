@@ -42,7 +42,7 @@ export const forms = {
     return row ? { hash: String(row.hash), ticketId: String(row.ticket_id) } : null
   },
   appendMessage(id: string, body: string, messageId?: string) {
-    append(id, 'user', body, messageId)
+    append(id, 'user', body, messageId, undefined, undefined, 'dispatcher')
   },
   stopAnalysis(id: string) {
     writeConnection()

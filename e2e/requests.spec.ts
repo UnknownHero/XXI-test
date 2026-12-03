@@ -19,7 +19,8 @@ async function preset(page: Page, id: string) {
 }
 const nav = (p: Page, name: string) =>
   p.getByRole('navigation').getByRole('button', { name, exact: true }).click()
-const dispatcherAction = (page: Page) => page.getByRole('combobox', { name: 'Действие', exact: true })
+const dispatcherRecipient = (page: Page) =>
+  page.locator('.tk-thread ~ .reply-card[data-composer-for]').getByLabel('Кому', { exact: true })
 const currentPhase = (page: Page) => page.locator('main .wb-status[data-phase]').first()
 const event = (page: Page, phase: string) => page.locator(`[data-history-phase="${phase}"]`)
 const ticketRow = (p: Page, number: string) =>
@@ -38,7 +39,7 @@ async function answerAsAuthor(page: Page, text: string, recipient: 'agent' | 'di
   await form.getByRole('button', { name: submit, exact: true }).click()
 }
 async function advanceService(page: Page, step: 'Принять в работу' | 'Завершить задачу') {
-  const form = page.getByRole('form', { name: 'Ответ назначенной службы' })
+  const form = page.getByRole('form', { name: /^Ответ в диалоге E\d+$/ })
   await form.getByRole('combobox', { name: 'Действие' }).selectOption({ label: step })
   await expect(form.getByRole('button')).toHaveCount(1)
   await form.getByRole('button', { name: step, exact: true }).click()
@@ -188,7 +189,7 @@ test('E01 · квитанция при отказе, повтор события
     page.getByRole('log').locator('[data-history-phase="dispatcher_replied"]'),
   ).toContainText('Итог обслуживания проверен.')
   await expect(currentPhase(page)).toHaveText('Завершена')
-  await expect(dispatcherAction(page)).toHaveCount(0)
+  await expect(dispatcherRecipient(page).locator('option')).toHaveText(['Все участники'])
 })
 test('E02 и E03 · маршруты, уточнение и потеря HTTP-подтверждения', async ({ page }) => {
   await login(page, 'Администратор', /Ирина/)
@@ -268,7 +269,7 @@ test('Ответ «Не знаю» и два вида работ: Елена в�
     await ticketRow(page, number).click()
     await expect(currentPhase(page)).toHaveText('Ждёт подтверждения маршрута')
     await expect(event(page, 'route_confirmed')).toHaveCount(0)
-    await dispatcherAction(page).selectOption(service)
+    await dispatcherRecipient(page).selectOption(service)
     await page.getByLabel('Комментарий к решению').fill(finding)
     await page.getByRole('button', { name: 'Отправить в службу · ' + service }).click()
     await expect(event(page, 'route_confirmed')).toContainText(finding)
@@ -292,10 +293,10 @@ test('Диспетчер сразу выбирает действие по пе�
   await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(0)
   await login(page, 'Диспетчер', /Елена/)
   await ticketRow(page, number).click()
-  const action = dispatcherAction(page)
-  const decision = page.locator('form').filter({ has: action })
+  const decision = page.locator(`.tk-thread ~ .reply-card[data-composer-for="${number}"]`)
+  const action = decision.getByLabel('Кому', { exact: true })
   await expect(button('Взять в работу')).toHaveCount(0)
-  await action.selectOption({ label: 'Оставить сообщение' })
+  await action.selectOption('message')
   await decision.getByRole('textbox', { name: 'Сообщение диспетчера' }).fill('Уточняю детали.')
   await decision.getByRole('button', { name: 'Отправить сообщение' }).click()
   await expect(log.locator('[data-history-phase="dispatcher_replied"]')).toContainText('Уточняю детали.')
@@ -305,7 +306,7 @@ test('Диспетчер сразу выбирает действие по пе�
   await expect(log.locator('[data-history-phase="question_sent"]')).toContainText(
     'В каком кабинете стоит стол?',
   )
-  await expect(action).toHaveCount(0)
+  await expect(action.locator('option[value="Уточнение"], option[value="ИТ"], option[value="Эксплуатация"]')).toHaveCount(0)
   await login(page, 'Администратор', /Анна/)
   await ticketRow(page, number).click()
   await answerAsAuthor(page, 'Кабинет 24, у окна.', 'dispatcher')

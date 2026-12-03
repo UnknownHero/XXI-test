@@ -2,12 +2,15 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { ChevronDown, Clock3 } from 'lucide-react'
 import { agentName, time, type Actor, type AgentInfo, type Detail } from '@/ui/shared'
 import { phaseNames } from '@/ui/workflow'
-import { speaker } from '@/ui/Chats'
+import { address, ChatAddress, participant } from '@/ui/MessageAddress'
+import { useParticipantName } from '@/ui/Participants'
+import type { MessageRecipient } from '@/domain/conversation'
 
 type HistoryEvent = Detail['history'][number]
 const chatEvents = new Set([
   'registered',
   'manual_review',
+  'agent_delegated',
   'dispatcher_claimed',
   'question_sent',
   'author_replied',
@@ -22,6 +25,7 @@ const chatEvents = new Set([
 function isChatEvent(h: HistoryEvent) {
   return (
     chatEvents.has(h.status) ||
+    (h.status === 'recommendation_ready' && h.recipient === 'dispatcher') ||
     (h.status === 'dispatcher_route_wait' && h.speaker === 'agent' && !!h.text)
   )
 }
@@ -39,16 +43,22 @@ function Bubble({
   at,
   children,
   phase,
+  notice,
 }: {
-  who: string
+  who: ReactNode
   own?: boolean
   at?: string | null
   children: ReactNode
   phase?: string
+  notice?: boolean
 }) {
   return (
-    <div className={'tk-row ' + (own ? 'tk-mine' : '')} data-history-phase={phase}>
-      <div className="tk-balloon">
+    <div
+      className={notice ? 'tk-event' : 'tk-row ' + (own ? 'tk-mine' : '')}
+      data-history-phase={phase}
+    >
+      {notice && <span className="tk-dot" aria-hidden="true" />}
+      <div className={notice ? undefined : 'tk-balloon'}>
         <header>
           <strong>{who}</strong>
           <Stamp at={at} />
@@ -58,51 +68,92 @@ function Bubble({
     </div>
   )
 }
-function ThreadEvent({ h, t, actor }: { h: HistoryEvent; t: Detail; actor: Actor }) {
-  if (h.status === 'dispatcher_route_wait' && h.speaker === 'agent')
-    return (
-      <Bubble who="Помощник" own={false} at={h.at} phase={h.status}>
-        {h.text}
-      </Bubble>
+const questionNote =
+  /^(.*?) (?:направил(?:\(а\))? вопрос автору [^:]*: |запросил\(а\) уточнение\. )([\s\S]*)$/u
+const answerNote =
+  /^(.*?) (?:ответил\(а\) (?:диспетчеру|на вопрос): |добавил\(а\) уточнение: )([\s\S]*)$/u
+function questionSender(h: HistoryEvent) {
+  if (h.speaker) return h.speaker
+  if (/ направил вопрос автору /u.test(h.note)) return 'agent'
+  if (questionNote.test(h.note)) return 'dispatcher'
+}
+function ThreadEvent({
+  h,
+  t,
+  actor,
+  authorName,
+}: {
+  h: HistoryEvent
+  t: Detail
+  actor: Actor
+  authorName?: string
+}) {
+  const senderName = useParticipantName(h.senderId)
+  const status = h.status
+  const question = status === 'question_sent'
+  const answer = status === 'author_replied'
+  const route = status === 'route_confirmed'
+  const routeNote =
+    route &&
+    h.note.match(
+      /^(?:(.*?) подтвердил\(а\) маршрут|Автодиспетчер назначил службу) «(ИТ|Эксплуатация)»/u,
     )
-  if (h.status === 'dispatcher_replied')
-    return (
-      <Bubble who="Диспетчер" own={actor.role === 'dispatcher'} at={h.at} phase={h.status}>
-        {h.text || h.note}
-      </Bubble>
-    )
-  if (h.status === 'service_message')
-    return (
-      <Bubble
-        who={t.route ? 'Служба «' + t.route + '»' : 'Исполнитель'}
-        own={actor.role === 'service' && actor.department === t.route}
-        at={h.at}
-        phase={h.status}
-      >
-        {h.text || h.note}
-      </Bubble>
-    )
-  const whoOwns = t.author === actor.id
-  if (h.status === 'question_sent' || h.status === 'author_replied') {
-    const isAnswer = h.status === 'author_replied'
-    const marker = isAnswer
-      ? /^(.*?) (?:ответил\(а\) диспетчеру: |добавил\(а\) уточнение: )([\s\S]*)$/u
-      : /^(.*?) (?:направил(?:\(а\))? вопрос автору [^:]*: |запросил\(а\) уточнение\. )([\s\S]*)$/u
-    const legacy = h.note.match(marker)
-    const agent = h.speaker === 'agent'
-    const sender = agent ? 'Помощник' : isAnswer ? 'Автор' : 'Диспетчер'
-    const authorName = isAnswer && whoOwns ? 'Вы' : legacy?.[1]
-    return (
-      <Bubble
-        own={isAnswer ? whoOwns : !agent && actor.role === 'dispatcher'}
-        who={sender + (authorName ? ' · ' + authorName : '')}
-        at={h.at}
-        phase={h.status}
-      >
-        {h.text || legacy?.[2] || h.note}
-      </Bubble>
-    )
+  const legacy = question ? h.note.match(questionNote) : answer ? h.note.match(answerNote) : null
+  let sender = h.speaker ?? undefined
+  let to: MessageRecipient | null | undefined = h.recipient
+  let body = h.text || legacy?.[2] || h.note
+  if (question) {
+    sender ??= questionSender(h)
+    to ??= 'applicant'
+  } else if (answer) {
+    sender ??= 'applicant'
+    // A reply could go to a different recipient than the one who asked (e.g.
+    // a manual handoff). Only a recorded address or an explicit legacy note is evidence.
+    if (legacy && h.note.startsWith(legacy[1] + ' ответил(а) диспетчеру: ')) to ??= 'dispatcher'
+  } else if (route) {
+    if (routeNote) {
+      sender ??= routeNote[1] ? 'dispatcher' : 'agent'
+      to ??= routeNote[2] === 'ИТ' ? 'ИТ' : 'Эксплуатация'
+    }
+    body = h.note && h.text && !h.note.includes(h.text) ? h.note + ' ' + h.text : h.note || body
+  } else if (status === 'agent_delegated' || status === 'dispatcher_replied') {
+    sender ??= 'dispatcher'
+    to ??= status === 'agent_delegated' ? 'agent' : 'thread'
+    body ||= phaseNames[status]
+  } else if (status === 'recommendation_ready' || status === 'dispatcher_route_wait') {
+    sender ??= 'agent'
+    to ??= 'dispatcher'
+  } else if (status === 'service_message') {
+    sender ??= 'service'
+  } else {
+    return <LifecycleNotice h={h} number={t.number} />
   }
+  const own = h.senderId ? h.senderId === actor.id : sender === 'applicant' && t.author === actor.id
+  const name =
+    (status === 'service_message' && h.text && /^.+ · (ИТ|Эксплуатация)$/u.test(h.note)
+      ? h.note
+      : undefined) ||
+    senderName ||
+    (own ? actor.name : undefined) ||
+    legacy?.[1] ||
+    (routeNote && routeNote[1]) ||
+    (sender === 'applicant' ? authorName : undefined)
+  return (
+    <Bubble
+      who={address(
+        sender ? participant(sender, name, own) : 'Отправитель не указан',
+        to,
+        authorName,
+      )}
+      own={own}
+      at={h.at}
+      phase={h.status}
+    >
+      {body || phaseNames[status]}
+    </Bubble>
+  )
+}
+function LifecycleNotice({ h, number }: { h: HistoryEvent; number: string }) {
   return (
     <div className="tk-event" data-history-phase={h.status}>
       <span className="tk-dot" aria-hidden="true" />
@@ -111,12 +162,14 @@ function ThreadEvent({ h, t, actor }: { h: HistoryEvent; t: Detail; actor: Actor
           <strong>{phaseNames[h.status] || h.status}</strong>
           <Stamp at={h.at} />
         </div>
-        {h.status === 'registered' ? <p>Квитанция {t.number}</p> : h.note && <p>{h.note}</p>}
+        {h.status === 'registered' ? <p>Квитанция {number}</p> : h.note && <p>{h.note}</p>}
       </div>
     </div>
   )
 }
 export function TicketThread({ t, actor }: { t: Detail; actor: Actor }) {
+  const ownerName = useParticipantName(t.author)
+  const authorName = ownerName || (actor.id === t.author ? actor.name : undefined)
   const box = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
   const transcript = t.chatMessages || []
@@ -128,6 +181,7 @@ export function TicketThread({ t, actor }: { t: Detail; actor: Actor }) {
       'Заявка ' + t.number + ' зарегистрирована. Её статус доступен в списке заявок.' ||
       receipt.text === 'Заявка ' + t.number + ' передана диспетчеру для ручной проверки.')
   const messages = finalReceipt ? transcript.slice(0, -1) : transcript
+  const registration = t.history.find((h) => h.status === 'registered')
   const registeredText = t.originalText || t.text
   const showRegisteredText = !messages.some((m) => m.role === 'user' && m.text === registeredText)
   const visible = t.history.filter(isChatEvent)
@@ -149,37 +203,44 @@ export function TicketThread({ t, actor }: { t: Detail; actor: Actor }) {
       {messages.map((m, i) => (
         <Bubble
           key={'m' + i}
-          who={m.role === 'user' ? (actor.id === t.author ? 'Вы · автор' : 'Автор') : speaker(m)}
+          who={<ChatAddress message={m} authorName={authorName} own={actor.id === t.author} />}
           own={m.role === 'user' && actor.id === t.author}
           at={m.at}
+          notice={m.source === 'system'}
         >
           {m.text}
         </Bubble>
       ))}
       {showRegisteredText && (
         <Bubble
+          notice={!!t.chatId}
+          own={!t.chatId && actor.id === t.author}
           who={
-            messages.length
+            t.chatId
               ? 'Зарегистрированный текст заявки'
-              : actor.id === t.author
-                ? 'Вы · заявка из формы'
-                : 'Автор · заявка из формы'
+              : address(
+                  participant('applicant', authorName, actor.id === t.author),
+                  registration?.recipient,
+                )
           }
-          own={actor.id === t.author}
           at={t.createdAt}
         >
           {registeredText}
         </Bubble>
       )}
       {visible.map((h, i) => (
-        <ThreadEvent key={'h' + i} h={h} t={t} actor={actor} />
+        <ThreadEvent key={'h' + i} h={h} t={t} actor={actor} authorName={authorName} />
       ))}
       {t.currentQuestion &&
         !visible.some(
           (h) =>
             h.status === 'question_sent' &&
             (h.text === t.currentQuestion || h.note.includes(t.currentQuestion!)),
-        ) && <Bubble who="Вопрос автору">{t.currentQuestion}</Bubble>}
+        ) && (
+          <Bubble who={address('Отправитель не указан', 'applicant', authorName)}>
+            {t.currentQuestion}
+          </Bubble>
+        )}
     </div>
   )
 }

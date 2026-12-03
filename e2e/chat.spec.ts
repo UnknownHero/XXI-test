@@ -4,7 +4,7 @@ test('Диалог резервирует номер, появляется в м
   page,
 }) => {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
-  const form = page.locator('.wb-thread').getByRole('form', { name: 'Сообщение автора' })
+  const form = page.locator('.wb-thread ~ form.reply-card[data-composer-for][aria-label="Сообщение автора"]')
   const recipient = form.getByRole('combobox', { name: 'Кому', exact: true })
   const composer = form.getByRole('textbox', { name: 'Описание или дополнение' })
   await page.goto('/')
@@ -14,6 +14,7 @@ test('Диалог резервирует номер, появляется в м
   await expect(draft).toBeVisible()
   const number = await draft.getAttribute('data-number')
   expect(number).toMatch(/^E\d+$/)
+  await expect(form).toHaveAttribute('data-composer-for', number!)
   const row = page.locator('button[data-number="' + number + '"]')
   const issue = 'В кабинете опять проблема.'
   await expect(recipient).toHaveValue('agent')
@@ -50,10 +51,10 @@ test('Диалог резервирует номер, появляется в м
   await expect(row).toHaveCount(1)
   await page.reload()
   await row.click()
-  await expect(page.locator('main')).toContainText(more)
+  await expect(transcript).toContainText(more)
   await expect(page.getByRole('heading', { name: 'Карточка заявки' })).toBeVisible()
-  await expect(form).toHaveCount(0)
-  await expect(page.getByRole('combobox', { name: 'Действие', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('form', { name: 'Сообщение автора' })).toHaveCount(0)
+  await expect(page.locator(`.tk-thread ~ .reply-card[data-composer-for="${number}"]`)).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Отправить в службу · / })).toHaveCount(0)
   await page.getByText('Техническая диагностика', { exact: true }).click()
   await expect(page.locator('.tc-diag-body')).toBeVisible()

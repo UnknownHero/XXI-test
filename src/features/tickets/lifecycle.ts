@@ -5,7 +5,13 @@ import { dispatch } from '../../infrastructure/sqlite/repositories/dispatch.ts'
 import { needRole } from '../access/accounts.ts'
 import { awaitAnalysis } from '../intake/analysis.ts'
 
-export function clarify(actorId: string, id: string, text: string, expectedVersion?: number) {
+export function clarify(
+  actorId: string,
+  id: string,
+  text: string,
+  expectedVersion?: number,
+  recipient?: 'agent',
+) {
   const actor = needRole(actorId, 'admin')
   const more = requireText(text, 'Уточнение', 2000)
   return transaction(() => {
@@ -17,12 +23,15 @@ export function clarify(actorId: string, id: string, text: string, expectedVersi
       throw new EngineError(409, 'Для этой заявки уточнение не запрошено.')
     const body = ticket.text + '\nУточнение: ' + more
     if (body.length > 8000) throw new EngineError(400, 'Общее описание превышает 8000 символов.')
-    dispatch.clarify(id, body)
+    const target = recipient ?? (ticket.manual ? 'dispatcher' : 'agent')
+    dispatch.clarify(id, body, recipient === 'agent')
     remember(id, 'author_replied', actor.name + ' ответил(а) на вопрос: ' + more, null, null, {
       speaker: 'applicant',
+      recipient: target,
+      senderId: actor.id,
       text: more,
     })
-    if (ticket.manual)
+    if (target === 'dispatcher')
       remember(id, 'manual_review', 'Ответ автора передан диспетчеру для ручного решения.')
     else awaitAnalysis(id, 'reanalysis_wait', 'Уточнённая заявка ожидает повторного разбора.')
     return ticketDetail(actorId, id)

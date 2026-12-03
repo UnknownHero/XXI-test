@@ -1,3 +1,4 @@
+import type { MessageRecipient } from './conversation.ts'
 import type { ChatTemplate } from './knowledge.ts'
 import type { Phase, Responder, Route, Service, Status } from './ticket.ts'
 
@@ -53,6 +54,8 @@ export type RequestReceipt = Pick<
 export interface HistoryItem {
   at: string
   status: Phase | Status
+  recipient?: MessageRecipient | null
+  senderId?: string | null
   speaker: 'applicant' | 'dispatcher' | 'agent' | 'service' | null
   text: string | null
   attempt: number | null

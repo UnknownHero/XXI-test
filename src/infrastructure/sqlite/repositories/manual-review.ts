@@ -46,7 +46,7 @@ export const manualReview = {
   },
   closeTurn(id: string, note: string) {
     writeConnection().prepare('DELETE FROM chat_pending WHERE chat_id=?').run(id)
-    append(id, 'assistant', note)
+    append(id, 'assistant', note, null, 'system', undefined, 'applicant')
   },
   priorReply(id: string, key: string) {
     const row = getDb()
@@ -54,12 +54,13 @@ export const manualReview = {
       .get(id, key)
     return row ? String(row.text) : null
   },
-  addReply(id: string, key: string, note: string, text: string) {
+  addReply(id: string, key: string, senderId: string, note: string, text: string) {
     const db = writeConnection(),
       at = new Date().toISOString()
     db.prepare(
-      `INSERT INTO ticket_history(ticketId,at,status,note,speaker,text,messageKey) VALUES(?,?,'dispatcher_replied',?,'dispatcher',?,?)`,
-    ).run(id, at, note, text, key)
+      `INSERT INTO ticket_history(ticketId,at,status,note,speaker,senderId,recipient,text,messageKey)
+       VALUES(?,?,'dispatcher_replied',?,'dispatcher',?,'thread',?,?)`,
+    ).run(id, at, note, senderId, text, key)
     db.prepare('UPDATE tickets SET updatedAt=? WHERE id=?').run(at, id)
   },
 }

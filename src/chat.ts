@@ -51,7 +51,7 @@ export async function say(
       throw new EngineError(409, 'Сначала получите ответ на предыдущее сообщение.')
 
     if (!previous) {
-      append(id, 'user', clean, messageId)
+      append(id, 'user', clean, messageId, undefined, undefined, 'agent')
       if (!chat.messages.some((message) => message.role === 'user')) {
         chatTurns.rename(id, clean.slice(0, 72))
       }
@@ -221,7 +221,7 @@ export async function say(
               '» поставлено в очередь отправки в базу знаний.',
           )
       }
-      append(id, 'assistant', result.reply.trim(), null, source, result.model)
+      append(id, 'assistant', result.reply.trim(), null, source, result.model, 'applicant')
       chatTurns.saveDraft(
         id,
         result.title.trim().replace(/\s+/gu, ' ').slice(0, 72),
@@ -260,6 +260,10 @@ export function confirmChat(actorId: string, id: string, draftVersion: string): 
       id,
       'assistant',
       `Заявка ${ticket.number} зарегистрирована. Её статус доступен в списке заявок.`,
+      null,
+      'system',
+      undefined,
+      'applicant',
     )
     return readChat(actor, id)
   })

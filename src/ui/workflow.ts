@@ -9,6 +9,7 @@ export const phaseNames: Record<string, string> = {
   dispatcher_replied: 'Сообщение диспетчера',
   dispatcher_claimed: 'Диспетчер взял в работу',
   manual_review: 'У диспетчера на ручной обработке',
+  agent_delegated: 'Диспетчер передал заявку ИИ-помощнику',
   registered: 'Зарегистрирована',
   analysis_wait: 'Ждёт разбора',
   analysis_started: 'Идёт разбор',
@@ -96,7 +97,7 @@ export function nextStep(t: Ticket): string {
   const service = t.route ? 'Служба «' + t.route + '»' : 'Назначенная служба'
   switch (phaseOf(t)) {
     case 'manual_review':
-      return 'Диспетчер выбирает службу или задаёт вопрос автору.'
+      return 'Диспетчер выбирает, кому передать следующий шаг: ИИ-помощнику для разбора, автору для уточнения или отделу для исполнения.'
     case 'registered':
     case 'analysis_wait':
       return 'Помощник разберёт обращение и определит, кому передать следующий шаг.'
@@ -106,7 +107,7 @@ export function nextStep(t: Ticket): string {
       return 'Заявка сохранена. Сервис разбора автоматически повторит запрос.'
     case 'author_replied':
     case 'reanalysis_wait':
-      return 'Помощник разберёт описание вместе с ответом автора и подготовит новую рекомендацию.'
+      return 'Помощник повторно разберёт заявку с новыми сведениями и подготовит рекомендацию.'
     case 'recommendation_ready':
     case 'dispatcher_route_wait':
       return 'Диспетчер проверит рекомендацию и подтвердит либо изменит маршрут.'

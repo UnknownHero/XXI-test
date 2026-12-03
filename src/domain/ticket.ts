@@ -25,6 +25,7 @@ export const phases = [
   'recommendation_ready',
   'dispatcher_replied',
   'dispatcher_claimed',
+  'agent_delegated',
   'manual_review',
   'dispatcher_route_wait',
   'dispatcher_question_wait',

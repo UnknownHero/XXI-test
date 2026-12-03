@@ -3,6 +3,7 @@ import { ArrowRight, Bot, CheckCircle2, FileText } from 'lucide-react'
 import { agentUnavailable, unavailableHelp } from './workflow'
 import { TicketDiagnostics } from './Technical'
 import { ChatAuthorComposer } from './ManualForm'
+import { ChatAddress } from './MessageAddress'
 import {
   Alert,
   PanelTitle,
@@ -13,23 +14,19 @@ import {
   time,
   useResource,
   type AgentInfo,
+  type Actor,
   type Chat,
 } from './shared'
 
-export function speaker(m: Chat['messages'][number]) {
-  if (m.role === 'user') return 'Автор'
-  if (m.source === 'system') return 'Сервис заявок'
-  if (m.source === 'fixture') return 'Имитатор ИИ'
-  if (m.source === 'agent') return m.model || 'Pi'
-  return 'Помощник'
-}
 export function Conversation({
   id,
+  actor,
   agent,
   open,
   changed,
 }: {
   id: string
+  actor: Actor
   agent?: AgentInfo
   open: (id: string) => void
   changed: () => void
@@ -84,7 +81,15 @@ export function Conversation({
                   <span>Рассуждение · {agent.thinking}</span>
                 )}
             </div>
-            <div className="wb-messages" ref={thread} role="log" aria-live="polite">
+            <h3 className="thread-label">Переписка</h3>
+            <div
+              className="wb-messages"
+              ref={thread}
+              role="log"
+              aria-label="Переписка по заявке"
+              aria-live="polite"
+              tabIndex={0}
+            >
               {!chat.messages.length && (
                 <div className="wb-greeting">
                   <span className="wb-guide-icon">
@@ -102,7 +107,9 @@ export function Conversation({
                   className={'wb-message ' + (m.role === 'user' ? 'from-user' : 'from-bot')}
                   key={i}
                 >
-                  <small>{m.role === 'user' ? 'Вы' : speaker(m)}</small>
+                  <small>
+                    <ChatAddress message={m} authorName={actor.name} own={m.role === 'user'} />
+                  </small>
                   <p>{m.text}</p>
                 </div>
               ))}
@@ -136,23 +143,6 @@ export function Conversation({
                 <p>{chat.draft}</p>
               </div>
             )}
-            {!chat.closed && (
-              <ChatAuthorComposer
-                chat={chat}
-                onChat={(next, registered) => {
-                  setChat(next)
-                  if (registered && next.ticketId) open(next.ticketId)
-                }}
-                refresh={() => {
-                  res.refresh()
-                  changed()
-                }}
-                onDone={(ticket) => {
-                  changed()
-                  open(ticket.id)
-                }}
-              />
-            )}
             {chat.ticketId && (
               <div className="wb-chat-ticket">
                 <CheckCircle2 size={17} />
@@ -169,7 +159,27 @@ export function Conversation({
           </>
         )}
       </section>
-      {chat && !chat.closed && <TicketDiagnostics chatId={id} />}
+      {chat?.id === id && !chat.closed && (
+        <>
+          <ChatAuthorComposer
+            actor={actor}
+            chat={chat}
+            onChat={(next, registered) => {
+              setChat(next)
+              if (registered && next.ticketId) open(next.ticketId)
+            }}
+            refresh={() => {
+              res.refresh()
+              changed()
+            }}
+            onDone={(ticket) => {
+              changed()
+              open(ticket.id)
+            }}
+          />
+          <TicketDiagnostics chatId={id} />
+        </>
+      )}
     </div>
   )
 }

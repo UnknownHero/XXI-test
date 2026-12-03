@@ -81,11 +81,22 @@ test('От сообщения сотрудника до «Завершена»',
     request(key, '', { clinic, eventId, text }, 201)
   const receipt = (key: string, n: string) => request(key, '/' + n)
   const open = (p: Page, n: string) => p.locator(`nav button[data-number="${n}"]`).click()
+  const thread = (p: Page, n: string) =>
+    p.locator('.wb-thread, .tk-thread').filter({ has: p.getByText(n, { exact: true }) })
+  const composer = (p: Page, n: string) =>
+    p.locator(`:is(.wb-thread, .tk-thread) ~ .reply-card[data-composer-for="${n}"]`)
+  const transcript = (p: Page, n: string) => thread(p, n).getByRole('log')
+  const dispatch = async (n: string, to: string, text?: string) => {
+    const card = composer(elena, n)
+    await card.getByRole('combobox', { name: 'Кому', exact: true }).selectOption(to)
+    if (text) await card.getByRole('textbox').fill(text)
+    await card.locator('button[type="submit"]').click()
+  }
   async function close(p: Page, key: string, n: string) {
     const read = () => receipt(key, n)
     await expect.poll(async () => (await read()).status, { timeout: 60_000 }).toBe('delivered')
     await open(p, n)
-    const service = p.getByRole('form', { name: 'Ответ назначенной службы' })
+    const service = composer(p, n)
     const advance = async (step: string) => {
       await service.getByRole('combobox', { name: 'Действие' }).selectOption({ label: step })
       await expect(service.getByRole('button')).toHaveCount(1)
@@ -117,7 +128,7 @@ test('От сообщения сотрудника до «Завершена»',
       assert.ok(agent.state.routeFailures >= 2)
       assert.equal((await receiver.tasks()).length, 0)
       await open(anna, urgent.number)
-      const form = anna.getByRole('form', { name: 'Сообщение автора' })
+      const form = composer(anna, urgent.number)
       await expect(form.getByRole('combobox', { name: 'Кому' })).toHaveValue('dispatcher')
       await form.getByRole('button', { name: 'Передать диспетчеру' }).click()
       await until(
@@ -126,10 +137,8 @@ test('От сообщения сотрудника до «Завершена»',
       )
       const held = await receipt(dispatcher, urgent.number)
       assert.equal(held.phase, 'manual_review')
-      await request(dispatcher, '/' + held.number + '/decisions', {
-        route: 'ИТ',
-        expectedVersion: held.decisionVersion,
-      })
+      await open(elena, held.number)
+      await dispatch(held.number, 'ИТ')
       assert.equal((await close(pavel, mhc, held.number)).decidedBy, 'dispatcher')
       agent.state.available = true // No new submission, no restart and no operator-triggered analysis.
       const recovered = await close(pavel, mhc, first.number)
@@ -187,27 +196,43 @@ test('От сообщения сотрудника до «Завершена»',
       const failures = agent.state.chatFailures
       agent.state.available = false
       try {
-        const form = irina.getByRole('form', { name: 'Сообщение автора' })
+        const form = composer(irina, handoff)
         await form.getByRole('textbox', { name: 'Описание или дополнение' }).fill('Нужны ножницы')
-        await form.getByRole('button', { name: 'Отправить помощнику' }).click()
+        await form.getByRole('button', { name: 'Отправить помощнику', exact: true }).click()
         await until('чат сохранён при сбое', () => agent.state.chatFailures > failures)
-        await expect(irina.getByRole('log').getByText('Нужны ножницы', { exact: true })).toHaveCount(1)
+        await expect(
+          transcript(irina, handoff).getByText('Нужны ножницы', { exact: true }),
+        ).toHaveCount(1)
         await form.getByRole('combobox', { name: 'Кому' }).selectOption('dispatcher')
         await form.getByRole('button', { name: 'Передать диспетчеру' }).click()
         await expect(irina.getByRole('heading', { name: 'Карточка заявки' })).toBeVisible()
-        const decide = async (route: string, note: string) =>
-          request(dispatcher, '/' + handoff + '/decisions', {
-            route,
-            note,
-            expectedVersion: (await receipt(dispatcher, handoff)).decisionVersion,
-          })
-        const q = await decide('Уточнение', 'Какие ножницы, сколько и к какой дате?')
+        await open(elena, handoff)
+        const recipient = composer(elena, handoff).getByRole('combobox', {
+          name: 'Кому',
+          exact: true,
+        })
+        await recipient.selectOption('agent')
+        await expect(
+          composer(elena, handoff).getByRole('button', { name: 'Передать ИИ', exact: true }),
+        ).toBeVisible()
+        await dispatch(handoff, 'message', 'Уточняю заказ.')
+        const log = transcript(elena, handoff)
+        const message = log.locator('[data-history-phase="dispatcher_replied"]')
+        await expect(message).toContainText('Уточняю заказ.')
+        await expect(message).toContainText(/Диспетчер[^→]*→\s*Участники заявки/u)
+        await dispatch(handoff, 'Уточнение', 'Какие ножницы, сколько и к какой дате?')
+        await expect(log.locator('[data-history-phase="question_sent"]')).toContainText(/Диспетчер[^→]*→\s*Автор заявки/u)
+        await expect
+          .poll(async () => (await receipt(dispatcher, handoff)).status)
+          .toBe('requested_info')
+        const q = await receipt(dispatcher, handoff)
         const reply = await request(child, '/' + handoff + '/clarifications', {
           text: 'Офисные, две пары к 25 октября.',
           expectedVersion: q.decisionVersion,
         })
         assert.equal(reply.phase, 'manual_review')
-        await decide('Эксплуатация', 'Заказ уточнён с Ириной.')
+        await expect(log.locator('[data-history-phase="author_replied"]')).toContainText(/Автор заявки[^→]*→\s*Диспетчер/u)
+        await dispatch(handoff, 'Эксплуатация', 'Заказ уточнён с Ириной.')
         assert.equal((await close(ilya, child, handoff)).decidedBy, 'dispatcher')
       } finally {
         agent.state.available = true
@@ -242,7 +267,7 @@ test('От сообщения сотрудника до «Завершена»',
       const oleg = await login('Администратор', /Олег/)
       await button(oleg, 'Начать диалог').click()
       const n = (await oleg.locator('.wb-thread .wb-id-tag').innerText()).trim()
-      const form = oleg.getByRole('form', { name: 'Сообщение автора' })
+      const form = composer(oleg, n)
       const input = form.getByRole('textbox', { name: 'Описание или дополнение' })
       const send = form.getByRole('button', { name: 'Отправить помощнику', exact: true })
       const failures = agent.state.chatFailures
@@ -252,10 +277,12 @@ test('От сообщения сотрудника до «Завершена»',
       await until('503 в чате', () => agent.state.chatFailures > failures)
       assert.equal((await fetch(api + '/' + n, { headers: { 'X-API-Key': rehab } })).status, 404)
       agent.state.available = true
-      const log = oleg.getByRole('log')
+      const log = transcript(oleg, n)
+      await expect(log.locator('.from-user')).toContainText(/Автор заявки[^→]*→\s*ИИ-помощник/u)
       await expect(log).toContainText('Какой вид, сколько штук и к какой дате?', {
         timeout: 30_000,
       })
+      await expect(log.locator('.from-bot').filter({ hasText: 'Какой вид, сколько штук и к какой дате?' })).toContainText(/ИИ-помощник[^→]*→\s*Автор заявки/u)
       await expect(log.getByText('Нужны шприцы', { exact: true })).toHaveCount(1)
       await input.fill(
         'Вид шприцев — стандартные\nКоличество — 50\nК какой дате нужны — 2030-10-25',

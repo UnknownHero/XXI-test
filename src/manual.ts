@@ -14,7 +14,7 @@ export function pauseAgent(actorId: string, seconds: number) {
   return setSettings({ agentEnabled: false, agentPausedUntil: Date.now() + seconds * 1000 })
 }
 
-export function takeOverTicket(actorId: string, id: string) {
+export function takeOverTicket(actorId: string, id: string, expectedVersion?: number) {
   const actor = requireActor(actorId)
   if (actor.role === 'service')
     throw new EngineError(403, 'Ручную проверку назначает автор или диспетчер.')
@@ -22,6 +22,8 @@ export function takeOverTicket(actorId: string, id: string) {
     const ticket = ticketDetail(actorId, id)
     if (actor.role === 'admin' && ticket.author !== actor.id)
       throw new EngineError(403, 'Передать заявку диспетчеру может её автор.')
+    if (expectedVersion !== undefined && ticket.decisionVersion !== expectedVersion)
+      throw new EngineError(409, 'Заявка изменилась. Выберите получателя заново.')
     const claimManual = actor.role === 'dispatcher' && !ticket.dispatcherClaimed
     const deliveryStarted =
       ticket.attempts > 0 || ['delivered', 'in_progress', 'done'].includes(ticket.status)
@@ -119,7 +121,7 @@ export function dispatcherReply(actorId: string, id: string, text: string, event
     }
     if (ticket.status !== 'review' && !ticket.dispatcherClaimed)
       throw new EngineError(409, 'Сначала возьмите обсуждение в работу.')
-    manualReview.addReply(id, key, actor.name + ' написал(а): ' + body, body)
+    manualReview.addReply(id, key, actor.id, actor.name + ' написал(а): ' + body, body)
     return ticketDetail(actorId, id)
   })
 }

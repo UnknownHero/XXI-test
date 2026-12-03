@@ -7,13 +7,16 @@ test('Одна отправка: адресат сохраняет ввод, о�
   await page.getByRole('button', { name: /Анна.*МХЦ/ }).click()
   await page.getByRole('button', { name: 'Начать диалог' }).click()
   const main = page.getByRole('main')
-  const form = main.locator('form')
+  const number = (await main.locator('.wb-id-tag').innerText()).trim()
+  const thread = main
+    .locator('.wb-thread, .tk-thread')
+    .filter({ has: page.getByText(number, { exact: true }) })
+  const form = main.locator(`:is(.wb-thread, .tk-thread) ~ form.reply-card[data-composer-for="${number}"]`)
   const to = form.getByRole('combobox', { name: 'Кому', exact: true })
   const send = form.locator('[type=submit]')
   await expect(form).toHaveCount(1)
   await expect(send).toHaveCount(1)
   await expect(to).toHaveValue('agent')
-  const number = (await main.locator('.wb-id-tag').innerText()).trim()
   const writes: string[] = []
   page.on('request', (r) => {
     const op = r.postData()?.match(/manualFormSubmit|confirmChat|\bsay\b/)
@@ -42,11 +45,11 @@ test('Одна отправка: адресат сохраняет ввод, о�
   }
   expect(writes).toEqual([])
   // Two submissions in the same event turn must not race past the disabled state.
-  await form.evaluate((f: HTMLFormElement) => {
-    f.requestSubmit()
-    f.requestSubmit()
+  await send.evaluate((button: HTMLButtonElement) => {
+    button.form!.requestSubmit()
+    button.form!.requestSubmit()
   })
-  const log = page.getByRole('log', { name: 'Переписка по заявке' })
+  const log = thread.getByRole('log')
   await expect(log).toContainText('Количество — 14')
   await expect(log).toContainText(note)
   await expect(main.locator('.wb-id-tag')).toHaveText(number)
@@ -59,15 +62,16 @@ test('Одна отправка: адресат сохраняет ввод, о�
   await page.getByRole('button', { name: 'Диспетчер', exact: true }).click()
   await page.getByRole('button', { name: /Елена/ }).click()
   await page.getByRole('navigation').locator(`button[data-number="${number}"]`).click()
-  const action = form.getByRole('combobox', { name: 'Действие', exact: true })
   await expect(form).toHaveCount(1)
-  await expect(action).toHaveValue('ИТ')
+  await expect(to).toHaveValue('ИТ')
   await expect(send).toHaveCount(1)
-  await action.selectOption('message')
+  await to.selectOption('message')
   const text = 'Склад пополняет Эксплуатация'
   await form.getByRole('textbox').fill(text)
-  await action.selectOption('Эксплуатация')
-  await expect(form.getByRole('textbox')).toHaveValue(text)
+  for (const recipient of ['agent', 'Уточнение', 'Эксплуатация']) {
+    await to.selectOption(recipient)
+    await expect(form.getByRole('textbox')).toHaveValue(text)
+  }
   await expect(main.locator('.tk-scope')).not.toContainText('Назначен отдел')
   await send.click()
   await expect(main.locator('.tk-scope')).toContainText('Запрошен отдел: ИТ')
@@ -81,7 +85,7 @@ test('Передача человеку не дожидается ответа �
   await page.goto('/')
   await page.getByRole('button', { name: /Анна.*МХЦ/ }).click()
   await page.getByRole('button', { name: 'Начать диалог' }).click()
-  const form = page.getByRole('form', { name: 'Сообщение автора' })
+  const form = page.locator('main .wb-thread ~ .reply-card[data-composer-for]')
   const number = (await page.getByRole('main').locator('.wb-id-tag').innerText()).trim()
   const note = 'Нужна помощь с принтером на посту'
   await form.getByRole('textbox', { name: 'Описание или дополнение' }).fill(note)
@@ -105,7 +109,7 @@ test('Передача человеку не дожидается ответа �
     await expect.poll(() => held).toBe(true)
     await form.getByRole('combobox', { name: 'Кому' }).selectOption('dispatcher')
     await form.getByRole('button', { name: 'Передать диспетчеру' }).click()
-    const log = page.getByRole('log', { name: 'Переписка по заявке' })
+    const log = page.locator('main .tk-thread').getByRole('log')
     await expect(log.locator('[data-history-phase=manual_review]')).toHaveCount(1)
     release()
     await expect.poll(() => processed).toBe(true)

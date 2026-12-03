@@ -17,6 +17,9 @@ import {
 } from '../src/engine/api.ts'
 import { getRequestReceipt } from '../src/infrastructure/sqlite/receipts.ts'
 import { takeOverTicket } from '../src/manual.ts'
+import { EngineError } from '../src/engine/errors.ts'
+import { requireActor } from '../src/features/access/accounts.ts'
+import { operations } from '../src/server/handler.server.ts'
 
 async function isolated(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'clinic-outbox-'))
@@ -103,6 +106,24 @@ test('Сбой истории после ACK откатывает локальн
   await execute(claim()!)
   assert.ok(getRequestReceipt('admin_mhc', ticket.number).acknowledgedAt)
   assert.equal(store.list().length, 1)
+})
+
+test('Устаревший выбор «Диспетчер (я)» не отменяет назначение из другой вкладки', async (t) => {
+  const { db, ticket } = await isolated(t)
+  const assigned = ticketDetail('dispatcher', ticket.id)
+  const frozen = () => db.prepare('SELECT * FROM delivery_outbox WHERE ticket_id=?').get(ticket.id)
+  const task = frozen()
+  assert.ok(task)
+  assert.ok(ticket.decisionVersion < assigned.decisionVersion)
+  assert.throws(
+    () =>
+      operations.manual.invoke({ id: ticket.id, expectedVersion: ticket.decisionVersion }, () =>
+        requireActor('dispatcher'),
+      ),
+    (error) => error instanceof EngineError && error.status === 409,
+  )
+  assert.deepEqual(ticketDetail('dispatcher', ticket.id), assigned)
+  assert.deepEqual(frozen(), task)
 })
 
 test('Отзыв назначения до первой попытки убирает только неотправленное поручение', async (t) => {

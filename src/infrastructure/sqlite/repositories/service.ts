@@ -10,12 +10,13 @@ export const serviceReplies = {
       .get(id, actor, key)
     return row ? String(row.signature) : null
   },
-  addMessage(id: string, sender: string, body: string) {
+  addMessage(id: string, senderId: string, sender: string, body: string) {
     const db = writeConnection(),
       at = new Date().toISOString()
     db.prepare(
-      "INSERT INTO ticket_history(ticketId,at,status,note,speaker,text) VALUES(?,?,'service_message',?,'service',?)",
-    ).run(id, at, sender, body)
+      `INSERT INTO ticket_history(ticketId,at,status,note,speaker,senderId,recipient,text)
+       VALUES(?,?,'service_message',?,'service',?,'thread',?)`,
+    ).run(id, at, sender, senderId, body)
     db.prepare('UPDATE tickets SET updatedAt=? WHERE id=?').run(at, id)
   },
   record(id: string, actor: string, key: string, signature: string) {
@@ -81,12 +82,14 @@ export const supplements = {
     status: 'author_replied' | 'question_sent',
     note: string,
     speaker: 'applicant' | 'agent',
+    senderId: string,
+    recipient: 'thread' | 'applicant',
     text: string,
   ) {
     writeConnection()
       .prepare(
-        'INSERT INTO ticket_history(ticketId,at,status,note,speaker,text) VALUES(?,?,?,?,?,?)',
+        'INSERT INTO ticket_history(ticketId,at,status,note,speaker,senderId,recipient,text) VALUES(?,?,?,?,?,?,?,?)',
       )
-      .run(id, at, status, note, speaker, text)
+      .run(id, at, status, note, speaker, senderId, recipient, text)
   },
 }

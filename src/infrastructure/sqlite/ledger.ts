@@ -3,6 +3,7 @@ import { getDb } from './connection.ts'
 export { getDb, openDatabase, transaction } from './connection.ts'
 export { clinics } from '../../domain/clinics.ts'
 
+import type { HistoryItem } from '../../domain/ticket-card.ts'
 import type { Phase } from '../../domain/ticket.ts'
 export type { Phase } from '../../domain/ticket.ts'
 
@@ -27,12 +28,12 @@ export function remember(
   note: string,
   attempt: number | null = null,
   nextAttemptAt: string | null = null,
-  message?: { speaker: 'applicant' | 'dispatcher' | 'agent'; text: string },
+  message?: Partial<Pick<HistoryItem, 'speaker' | 'text' | 'recipient' | 'senderId'>>,
 ) {
   const db = getDb()
   const at = new Date().toISOString()
   db.prepare(
-    'INSERT INTO ticket_history(ticketId,at,status,note,attempt,nextAttemptAt,speaker,text) VALUES (?,?,?,?,?,?,?,?)',
+    'INSERT INTO ticket_history(ticketId,at,status,note,attempt,nextAttemptAt,speaker,text,recipient,senderId) VALUES (?,?,?,?,?,?,?,?,?,?)',
   ).run(
     id,
     at,
@@ -42,6 +43,8 @@ export function remember(
     nextAttemptAt,
     message?.speaker ?? null,
     message?.text ?? null,
+    message?.recipient ?? null,
+    message?.senderId ?? null,
   )
   db.prepare('UPDATE tickets SET phase=?,updatedAt=? WHERE id=?').run(phase, at, id)
 }

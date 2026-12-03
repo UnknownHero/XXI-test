@@ -66,13 +66,14 @@ const validKnowledge = k => only(k,['cards','selectedId','ownProposal','previous
 export function checkInput(kind, value) {
   if (kind === 'route') {
     const template = value?.template
-    if (!only(value, ['text','template','knowledge','lastQuestion']) || !isText(value.text, 8000) ||
+    if (!only(value, ['text','template','knowledge','lastQuestion','dispatcherInstruction']) || !isText(value.text, 8000) ||
         (value.knowledge !== undefined && !validKnowledge(value.knowledge)) ||
+        (value.dispatcherInstruction !== undefined && !isText(value.dispatcherInstruction,4000)) ||
         (value.lastQuestion !== undefined && !isText(value.lastQuestion,2000)) ||
         (template !== undefined && (!only(template,['title','fields','missingFields']) || !isText(template.title,100) ||
           !cardFields(template.fields) || !Array.isArray(template.missingFields) ||
           template.missingFields.length>template.fields.length || !template.missingFields.every(f=>template.fields.includes(f))))) throw badInput()
-    return { text: value.text.trim(), ...(template ? {template}: {}), ...(value.knowledge ? {knowledge:value.knowledge}: {}), ...(value.lastQuestion ? {lastQuestion:value.lastQuestion}: {}) }
+    return { text: value.text.trim(), ...(value.dispatcherInstruction ? {dispatcherInstruction:value.dispatcherInstruction.trim()}: {}), ...(template ? {template}: {}), ...(value.knowledge ? {knowledge:value.knowledge}: {}), ...(value.lastQuestion ? {lastQuestion:value.lastQuestion}: {}) }
   }
   if (!only(value, ['clinic','messages','previousDraft','knowledge']) || (value.knowledge!==undefined && !validKnowledge(value.knowledge)) || !isText(value.clinic, 100) ||
       !Array.isArray(value.messages) || !value.messages.length || value.messages.length > 24 ||

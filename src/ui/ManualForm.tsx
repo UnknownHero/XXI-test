@@ -6,17 +6,28 @@ import type { ManualFormOptions } from '../domain/forms'
 import { services, type Service } from '../domain/ticket'
 import { TypedFields } from './TypedFields'
 import { useComposerDraft } from './useComposerDraft'
-import { Alert, api, type Chat, type Detail, uid, useOperation, useResource } from './shared'
+import {
+  Alert,
+  api,
+  type Actor,
+  type Chat,
+  type Detail,
+  uid,
+  useOperation,
+  useResource,
+} from './shared'
 import { phaseOf } from './workflow'
 
 type Recipient = 'agent' | 'dispatcher' | 'thread' | Service
 type TicketProps = {
+  actor: Actor
   ticket: Detail
   busy: boolean
   onAnswer: (body: string, onSent: () => void) => void
   onDone: (ticket: Detail) => void
 }
 type ChatProps = {
+  actor: Actor
   chat: Chat
   onChat: (chat: Chat, registered?: boolean) => void
   onDone: (ticket: Detail) => void
@@ -83,7 +94,7 @@ function AuthorComposer(props: ChatProps | TicketProps) {
   const mark = () => {
     if (to && target?.turn !== turn) setTarget({ to, turn })
   }
-  const allowAgent = !!chat || (mode === 'question' && !ticket?.manual)
+  const allowAgent = !!chat || mode === 'question'
   const agent = to === 'agent'
   const department = to === 'ИТ' || to === 'Эксплуатация' ? to : null
   const saved = !!chat?.messages.some((m) => m.role === 'user')
@@ -161,8 +172,10 @@ function AuthorComposer(props: ChatProps | TicketProps) {
       draft.clearIfCurrent(generation)
       setTarget(null)
     }
-    if (handOnly) {
-      void manual.run(async () => props.onDone(await api('manual', { id })))
+    if (handOnly && ticket) {
+      void manual.run(async () =>
+        props.onDone(await api('manual', { id, expectedVersion: ticket.decisionVersion })),
+      )
     } else if (agent && 'chat' in props) {
       void (confirm ? manual : helper).run(async () => {
         try {
@@ -211,9 +224,39 @@ function AuthorComposer(props: ChatProps | TicketProps) {
     }
   }
   if (mode === 'readOnly' && draft.empty) return null
+  const number = (chat ?? ticket)!.number
   const isLocked = busy || readOnly
   return (
-    <form className="kx-chat-form" aria-label="Сообщение автора" onSubmit={submit}>
+    <form
+      className="kx-chat-form reply-card"
+      data-composer-for={number}
+      aria-label="Сообщение автора"
+      onSubmit={submit}
+    >
+      <header>
+        <h3>
+          {mode === 'readOnly' ? 'Неотправленный ответ' : 'Ответ в диалоге'} {number}
+        </h3>
+        <p className="reply-from">
+          От: <strong>{props.actor.name}</strong> · Автор заявки
+        </p>
+      </header>
+      {ticket?.currentQuestion && (mode === 'question' || supplement) && (
+        <blockquote className="reply-context">
+          <strong>Ответ на вопрос</strong>
+          <p>{ticket.currentQuestion}</p>
+        </blockquote>
+      )}
+      {bareHandoff && (
+        <p className="reply-to">
+          Кому: <strong>Диспетчер</strong>. Сохранённая заявка перейдёт на ручной разбор.
+        </p>
+      )}
+      {supplement && to && (
+        <p className="reply-to">
+          Кому: <strong>Участники заявки</strong>
+        </p>
+      )}
       {showFields && (
         <>
           {(!supplement || !to) && !readOnly && (
@@ -233,13 +276,13 @@ function AuthorComposer(props: ChatProps | TicketProps) {
                 )}
                 {(allowAgent || agent) && (
                   <option value="agent" disabled={!allowAgent}>
-                    Помощнику
+                    ИИ-помощник
                   </option>
                 )}
                 {supplement ? (
-                  <option value="thread">В переписку заявки</option>
+                  <option value="thread">Участники заявки</option>
                 ) : (
-                  <option value="dispatcher">Диспетчеру</option>
+                  <option value="dispatcher">Диспетчер</option>
                 )}
                 {chat &&
                   services.map((s) => (
@@ -265,6 +308,19 @@ function AuthorComposer(props: ChatProps | TicketProps) {
               Запрошенный отдел: {department}. Переписку получит диспетчер и подтвердит назначение.
             </small>
           )}
+          {!readOnly &&
+            !department &&
+            !supplement &&
+            to &&
+            !(agent && (chat ?? ticket)?.agentPaused) && (
+              <small>
+                {confirm
+                  ? 'Готовый черновик будет зарегистрирован под этим номером.'
+                  : agent
+                    ? 'Сообщение и заполненные поля получит ИИ-помощник.'
+                    : 'Сообщение и заполненные поля получит диспетчер для ручного разбора.'}
+              </small>
+            )}
           {agent && (chat ?? ticket)?.agentPaused && (
             <small>
               Помощник на паузе. Сообщение сохранится до возобновления работы. Чтобы передать его
@@ -280,57 +336,10 @@ function AuthorComposer(props: ChatProps | TicketProps) {
             </small>
           )}
           <label className="wb-field">
-            Шаблон формы
-            <select
-              className="wb-select"
-              aria-label="Шаблон формы"
-              disabled={isLocked}
-              value={draft.selected}
-              onChange={(e) => {
-                if (e.target.value === ':reload') return options.refresh()
-                mark()
-                draft.select(e.target.value)
-              }}
-            >
-              <option value="">Без шаблона — свободный текст</option>
-              {suggested && <option value={suggested.id}>{suggested.title}</option>}
-              {!supplement &&
-                data?.cards
-                  .filter((c) => c.id !== suggested?.id)
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.title}
-                    </option>
-                  ))}
-              {draft.card &&
-                draft.selected !== suggested?.id &&
-                (supplement || !data?.cards.some((c) => c.id === draft.selected)) && (
-                  <option value={draft.selected}>{draft.card.title}</option>
-                )}
-              {(options.error || data?.catalogError || manual.error) && (
-                <option value=":reload">Обновить список шаблонов</option>
-              )}
-            </select>
-          </label>
-          {draft.card && (
-            <TypedFields
-              key={draft.selected}
-              card={draft.card}
-              values={draft.values}
-              edited={draft.edits}
-              originalErrors={draft.errors}
-              showMissing
-              disabled={isLocked}
-              onChange={(field, value) => {
-                mark()
-                draft.change(field, value)
-              }}
-            />
-          )}
-          <label className="wb-field">
             Описание или дополнение
             <Textarea
               className="wb-textarea small"
+              placeholder="Напишите ответ выбранному адресату…"
               maxLength={limit}
               value={draft.text}
               readOnly={readOnly}
@@ -341,6 +350,56 @@ function AuthorComposer(props: ChatProps | TicketProps) {
               }}
             />
           </label>
+          <div className="reply-template" role="group" aria-label="Поля к сообщению">
+            <label className="wb-field">
+              Шаблон формы
+              <select
+                className="wb-select"
+                aria-label="Шаблон формы"
+                disabled={isLocked}
+                value={draft.selected}
+                onChange={(e) => {
+                  if (e.target.value === ':reload') return options.refresh()
+                  mark()
+                  draft.select(e.target.value)
+                }}
+              >
+                <option value="">Без шаблона — свободный текст</option>
+                {suggested && <option value={suggested.id}>{suggested.title}</option>}
+                {!supplement &&
+                  data?.cards
+                    .filter((c) => c.id !== suggested?.id)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.title}
+                      </option>
+                    ))}
+                {draft.card &&
+                  draft.selected !== suggested?.id &&
+                  (supplement || !data?.cards.some((c) => c.id === draft.selected)) && (
+                    <option value={draft.selected}>{draft.card.title}</option>
+                  )}
+                {(options.error || data?.catalogError || manual.error) && (
+                  <option value=":reload">Обновить список шаблонов</option>
+                )}
+              </select>
+            </label>
+            {draft.card && (
+              <TypedFields
+                key={draft.selected}
+                card={draft.card}
+                values={draft.values}
+                edited={draft.edits}
+                originalErrors={draft.errors}
+                showMissing
+                disabled={isLocked}
+                onChange={(field, value) => {
+                  mark()
+                  draft.change(field, value)
+                }}
+              />
+            )}
+          </div>
           {draft.body.length > limit && (
             <small>Сократите сообщение до {limit} знаков вместе с названиями полей.</small>
           )}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Building2, Headset, MessagesSquare } from 'lucide-react'
+import { ArrowLeft, Building2, MessagesSquare } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Alert,
@@ -76,12 +76,6 @@ export function TicketDetail({
       update(next)
     })
   const owner = actor.role === 'admin' && t?.author === actor.id
-  const reviewing = actor.role === 'dispatcher' && t?.status === 'review'
-  const canTake =
-    t &&
-    (!t.dispatcherClaimed ||
-      t.status === 'requested_info' ||
-      (t.status === 'queued' && !t.attempts))
   const supplement =
     !!t?.currentQuestion && (t.status === 'delivered' || t.status === 'in_progress')
   const answer = (text: string, onSent: () => void) => {
@@ -98,7 +92,12 @@ export function TicketDetail({
         supplementAttempt.current = attempt
         next = await api('supplement', { id, ...attempt })
       } else {
-        next = await api('clarify', { id, text, expectedVersion: t.decisionVersion })
+        next = await api('clarify', {
+          id,
+          text,
+          recipient: 'agent',
+          expectedVersion: t.decisionVersion,
+        })
       }
       onSent()
       update(next)
@@ -125,6 +124,7 @@ export function TicketDetail({
               {t.requestedService && <span>Запрошен отдел: {t.requestedService}</span>}
               {t.route && <span>Назначен отдел: {t.route}</span>}
             </div>
+            <h3 className="thread-label">Переписка</h3>
             <TicketThread t={t} actor={actor} />
             <div className="tk-turn" data-current-phase={phaseOf(t)} aria-live="polite">
               <strong>
@@ -146,19 +146,6 @@ export function TicketDetail({
                     <small>{t.lastError}</small>
                   </p>
                 )}
-              {actor.role === 'dispatcher' &&
-                (currentPhase === 'delivery_conflict' || currentPhase === 'delivery_blocked') && (
-                  <Button
-                    type="button"
-                    className="wb-primary"
-                    disabled={op.busy}
-                    onClick={() =>
-                      act(() => api('retryAfterReconciliation', { id, attempt: t.attempts }))
-                    }
-                  >
-                    Повторить доставку после сверки
-                  </Button>
-                )}
               {t.nextAttemptAt && (
                 <p>
                   <small>
@@ -168,53 +155,66 @@ export function TicketDetail({
                 </p>
               )}
             </div>
-            {actor.role === 'dispatcher' && (
-              <DecisionForm
-                key={t.id}
-                t={t}
-                busy={op.busy}
-                decide={decide}
-                reply={(text, eventId, onSent) =>
-                  void op.run(async () => {
-                    const next = await api('dispatcherReply', { id: t.id, eventId, text })
-                    onSent()
-                    update(next)
-                  })
-                }
-              />
-            )}
-            {owner && (
-              <div className="tk-manual-options">
-                <TicketAuthorComposer
-                  key={t.id}
-                  ticket={t}
-                  busy={op.busy}
-                  onAnswer={answer}
-                  onDone={update}
-                />
-              </div>
-            )}
-            {actor.role === 'dispatcher' && !reviewing && canTake && (
-              <div className="tk-footer">
-                <Button
-                  type="button"
-                  className="wb-light"
-                  variant="outline"
-                  disabled={op.busy}
-                  onClick={() => act(() => api('manual', { id }))}
-                >
-                  <Headset size={15} />
-                  Взять в работу
-                </Button>
-              </div>
-            )}
-            {actor.role === 'service' &&
-              actor.department === t.route &&
-              ['delivered', 'in_progress'].includes(t.status) && (
-                <ServiceReply key={t.id} ticket={t} onDone={update} />
-              )}
-            {op.error && <Alert>{op.error}</Alert>}
           </section>
+          {actor.role === 'dispatcher' && (
+            <DecisionForm
+              key={t.id}
+              t={t}
+              busy={op.busy}
+              actor={actor}
+              decide={decide}
+              delegate={(text, eventId, expectedVersion, onSent) =>
+                void op.run(async () => {
+                  const next = await api('delegateToAgent', { id, text, eventId, expectedVersion })
+                  onSent()
+                  update(next)
+                })
+              }
+              take={(expectedVersion, onTaken) =>
+                void op.run(async () => {
+                  const next = await api('manual', { id, expectedVersion })
+                  onTaken()
+                  update(next)
+                })
+              }
+              reply={(text, eventId, onSent) =>
+                void op.run(async () => {
+                  const next = await api('dispatcherReply', { id: t.id, eventId, text })
+                  onSent()
+                  update(next)
+                })
+              }
+            />
+          )}
+          {owner && (
+            <TicketAuthorComposer
+              actor={actor}
+              key={t.id}
+              ticket={t}
+              busy={op.busy}
+              onAnswer={answer}
+              onDone={update}
+            />
+          )}
+          {actor.role === 'service' &&
+            actor.department === t.route &&
+            ['delivered', 'in_progress'].includes(t.status) && (
+              <ServiceReply key={t.id} actor={actor} ticket={t} onDone={update} />
+            )}
+          {op.error && <Alert>{op.error}</Alert>}
+          {actor.role === 'dispatcher' &&
+            (currentPhase === 'delivery_conflict' || currentPhase === 'delivery_blocked') && (
+              <Button
+                type="button"
+                className="wb-primary"
+                disabled={op.busy}
+                onClick={() =>
+                  act(() => api('retryAfterReconciliation', { id, attempt: t.attempts }))
+                }
+              >
+                Повторить доставку после сверки
+              </Button>
+            )}
           <Audit t={t} agent={agent} />
           <TicketDiagnostics id={t.id} />
         </>

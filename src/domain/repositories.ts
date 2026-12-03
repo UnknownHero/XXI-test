@@ -23,6 +23,7 @@ export interface DispatchRepository {
   readContext(id: string): {
     originalText: string
     template: ChatTemplate | null
+    dispatcherInstruction?: string
     question: string | null
     answer: string | null
   }
@@ -34,6 +35,13 @@ export interface DispatchRepository {
     decidedBy: string,
     expectedVersion?: number,
   ): { author: string; clinic: string }
-  clarify(id: string, text: string): void
+  delegate(
+    id: string,
+    text: string,
+    eventId: string,
+    expectedVersion: number,
+    senderId: string,
+  ): boolean
+  clarify(id: string, text: string, toAgent?: boolean): void
   advanceService(id: string, next: 'in_progress' | 'done'): void
 }

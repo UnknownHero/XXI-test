@@ -36,7 +36,7 @@ test('Автодиспетчер в зарегистрированной зая�
   await page.getByRole('button', { name: /Илья/ }).click()
   await page.locator('nav button[data-number="' + number + '"]').click()
   await expect(log).toContainText(answer)
-  const service = page.getByRole('form', { name: 'Ответ назначенной службы' })
+  const service = page.getByRole('form', { name: `Ответ в диалоге ${number}` })
   await service.getByRole('combobox', { name: 'Действие' }).selectOption({ label: 'Принять в работу' })
   await expect(service.getByRole('button', { name: 'Принять в работу' })).toBeEnabled()
   await info.attach('Служба эксплуатации получила заполненную заявку автоматически', {

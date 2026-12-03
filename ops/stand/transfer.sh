@@ -19,6 +19,7 @@ key=${STAND_UPLOAD_KEY:-$HOME/.config/unknownlab/automation/keys/entry-upload}
 [[ $file = /* ]] || file=$PWD/$file
 [[ $key = /* ]] || key=$PWD/$key
 
+helper=$(cd "$(dirname "$0")/../.." && pwd)/scripts/ops/release-json.ts
 umask 077
 temp=$(mktemp -d)
 trap 'rm -rf -- "$temp"' EXIT
@@ -28,7 +29,7 @@ cd "$temp"
 # Learn the guest address and host key over the already authenticated PVE channel.
 identity=$(ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=8 "$host" \
   "qm guest exec $vm -- /bin/sh -eu -c 'ip -o -4 addr show dev eth0 scope global; cat /etc/ssh/ssh_host_ed25519_key.pub'" \
-  | jq -er 'if .exitcode == 0 then ."out-data" else error(."err-data" // "Guest identity unavailable") end')
+  | node "$helper" identity)
 address=$(awk '$3 == "inet" {split($4, a, "/"); print a[1]; exit}' <<< "$identity")
 public_key=$(awk '$1 == "ssh-ed25519" {print $1, $2; exit}' <<< "$identity")
 [[ $address =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ && $public_key == ssh-ed25519\ * ]] || { echo "Incomplete guest SSH identity" >&2; exit 1; }

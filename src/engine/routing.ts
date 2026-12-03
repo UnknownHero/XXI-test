@@ -3,9 +3,9 @@ import { extractFormFields } from '../field-schema.ts'
 import type { ChatTemplate } from '../knowledge-client.ts'
 
 // Локальный детерминированный имитатор ИИ. Словарь и черновики меняются здесь.
-export const routes = ['ИТ', 'Эксплуатация', 'Уточнение'] as const
-export type Route = (typeof routes)[number]
-export type Responder = 'applicant' | 'dispatcher' | 'service'
+export { routes } from '../domain/ticket.ts'
+export type { Route, Responder } from '../domain/ticket.ts'
+import type { Recipient } from '../domain/dispatch.ts'
 export type SubmittedTemplate = { title: string; fields: string[]; missingFields: string[] }
 const rules = [
   {
@@ -62,8 +62,8 @@ export function suggest(
   template?: SubmittedTemplate,
   catalogue: PublishedCard[] = [],
 ) {
-  function decision(route: Route, responder: Responder, reply: string, reason: string) {
-    return { route, responder, reply, reason, needsReview: responder !== 'service' }
+  function decision(recipient: Recipient, reply: string, reason: string) {
+    return { ...recipient, reply, reason, needsReview: recipient.responder !== 'service' }
   }
   if (
     /уточнение:\s*(?:не знаю|неизвестно|подробностей нет|нет (?:сведений|подробностей)|затрудняюсь ответить)[.!]?\s*$/iu.test(
@@ -71,8 +71,7 @@ export function suggest(
     )
   )
     return decision(
-      'Уточнение',
-      'dispatcher',
+      { route: 'Уточнение', responder: 'dispatcher' },
       'Автор сообщил, что дополнительных сведений нет. Определите дальнейшие действия.',
       'Дополнительные факты недоступны автору.',
     )
@@ -89,23 +88,34 @@ export function suggest(
     const missing = fields.filter((f) => !gathered.has(f) && !fieldProvided(f, text))
     if (missing.length)
       return decision(
-        'Уточнение',
-        'applicant',
+        { route: 'Уточнение', responder: 'applicant' },
         'Уточните, пожалуйста: ' + missing.join(', ') + '.',
         'Не заполнены обязательные сведения заявки.',
       )
   }
   const matches = rules.filter((rule) => rule.clue.test(text))
-  const supply = /(?:бахил|перчатк|салфетк|бинт|шприц|канцтовар|хозтовар|медицинск[а-яё]*\s+расходник|инвентар(?:ь|я|ю|ем)(?![а-яё]))/iu.test(text)
-  const generalSupply = /расходник|расходн[а-яё]*\s+материал|доставк|поставк|пополн[а-яё]*\s+запас|бумаг/iu.test(text)
+  const supply =
+    /(?:бахил|перчатк|салфетк|бинт|шприц|канцтовар|хозтовар|медицинск[а-яё]*\s+расходник|инвентар(?:ь|я|ю|ем)(?![а-яё]))/iu.test(
+      text,
+    )
+  const generalSupply =
+    /расходник|расходн[а-яё]*\s+материал|доставк|поставк|пополн[а-яё]*\s+запас|бумаг/iu.test(text)
   if ((supply || (matches.length === 0 && generalSupply)) && !matches.includes(rules[1]))
     matches.push(rules[1])
-  if (/(?:бухгалтер|зарплат|согласовани[ея] договора|согласу[а-яё]*.{0,30}договор|оплат[а-яё]* сч[её]т|согласу[а-яё]* отпуск)/iu.test(text) && !matches.length)
-    return decision('Уточнение','dispatcher','Определите ответственное подразделение.', 'Кадровое, договорное или финансовое решение выходит за полномочия ИТ и эксплуатации.')
+  if (
+    /(?:бухгалтер|зарплат|согласовани[ея] договора|согласу[а-яё]*.{0,30}договор|оплат[а-яё]* сч[её]т|согласу[а-яё]* отпуск)/iu.test(
+      text,
+    ) &&
+    !matches.length
+  )
+    return decision(
+      { route: 'Уточнение', responder: 'dispatcher' },
+      'Определите ответственное подразделение.',
+      'Кадровое, договорное или финансовое решение выходит за полномочия ИТ и эксплуатации.',
+    )
   if (matches.length === 1)
     return decision(
-      matches[0].route,
-      'service',
+      { route: matches[0].route, responder: 'service' },
       (supply || generalSupply) && matches[0].route === 'Эксплуатация'
         ? 'Пополнение запасов и внутреннюю доставку выполняет служба эксплуатации.'
         : matches[0].reply,
@@ -113,14 +123,14 @@ export function suggest(
     )
   if (matches.length > 1 || fields)
     return decision(
-      'Уточнение',
-      'dispatcher',
+      { route: 'Уточнение', responder: 'dispatcher' },
       'Определите ответственную службу и порядок исполнения.',
-      matches.length > 1 ? 'В заявке одновременно указаны работы ИТ и эксплуатации.' : 'Для описанной работы не определена ответственная служба.',
+      matches.length > 1
+        ? 'В заявке одновременно указаны работы ИТ и эксплуатации.'
+        : 'Для описанной работы не определена ответственная служба.',
     )
   return decision(
-    'Уточнение',
-    'applicant',
+    { route: 'Уточнение', responder: 'applicant' },
     'Уточните, пожалуйста, что произошло и где нужна помощь.',
     'Не хватает описания потребности.',
   )

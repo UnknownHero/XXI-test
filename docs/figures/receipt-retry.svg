@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="784" viewBox="0 0 560 784" role="img" aria-labelledby="title desc" xml:lang="ru">
+  <title id="title">Анна не видит квитанцию</title>
+  <desc id="desc">Анна не увидела квитанции о принтере. Та же форма в той же вкладке помнит отправку. Если заявка не дошла, повтор впервые её зарегистрирует; если дошла, точный повтор вернёт прежний номер. Другой текст под занятым ключом отклоняется. Анна открывает исходную карточку. Только исходная заявка идёт в работу: по совету агента Елена назначает ИТ, Павел получает задачу, чинит принтер и закрывает её.</desc>
+  <defs><marker id="next" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 10 5 0 10 2 5z" fill="#426879"/></marker></defs>
+  <style>
+    text { font-family: Arial, 'Liberation Sans', sans-serif; fill: #183649 }
+    .title { font-size: 29px; font-weight: 700 } .label { font-size: 23px; font-weight: 700 }
+    .body { font-size: 22px; fill: #304b5c }
+    .wire, .edge { fill: none; stroke: #426879; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round }
+    .edge { marker-end: url(#next) }
+  </style>
+  <rect x="1" y="1" width="558" height="782" rx="14" fill="#fff" stroke="#bfd0d8" stroke-width="2"/>
+  <g aria-hidden="true" transform="translate(20 16)"><rect width="36" height="36" rx="8" fill="#e6f1f5"/><path d="M8 5h20v26l-4-3-3 3-3-3-3 3-3-3-4 3z M13 12h10m-10 5h10m-10 5h6" fill="none" stroke="#315c71" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></g>
+  <text class="title" x="66" y="44">Анна не видит квитанцию</text><path d="M20 62h520" stroke="#c9d8de"/>
+  <g id="form"><rect x="18" y="78" width="524" height="98" rx="10" fill="#edf4f7" stroke="#abc1cc"/>
+    <text class="label" x="32" y="108">Анна сообщила о принтере</text>
+    <text class="body" x="32" y="135">Ответ формы не пришёл. В той же вкладке</text>
+    <text class="body" x="32" y="161">сохранились текст и ключ отправки.</text>
+  </g>
+  <g id="new"><rect x="51" y="196" width="463" height="98" rx="10" fill="#fff" stroke="#a5bbc6"/>
+    <text class="label" x="65" y="226">Первый запрос не дошёл</text>
+    <text class="body" x="65" y="253">Анна отправляет ту же форму ещё раз.</text>
+    <text class="body" x="65" y="279">Клиника впервые регистрирует заявку.</text>
+  </g>
+  <g id="repeat"><rect x="51" y="310" width="463" height="98" rx="10" fill="#fff" stroke="#a5bbc6"/>
+    <text class="label" x="65" y="340">Заявка дошла, текст тот же</text>
+    <text class="body" x="65" y="367">Повтор возвращает прежнюю квитанцию.</text>
+    <text class="body" x="65" y="393">Второй заявки о принтере не будет.</text>
+  </g>
+  <g id="conflict"><rect x="51" y="424" width="463" height="124" rx="10" fill="#fff0ee" stroke="#d5a39d"/>
+    <text class="label" x="65" y="454">Заявка дошла, но текст изменён</text>
+    <text class="body" x="65" y="481">С прежним ключом новый текст отклонён.</text>
+    <text class="body" x="65" y="507">Анна открывает исходную заявку в списке.</text>
+    <text class="body" x="65" y="533">Отказ не изменил эту заявку.</text>
+  </g>
+  <g aria-hidden="true"><path class="edge" d="M31 176V453H49"/><path class="edge" d="M31 225H49"/><path class="edge" d="M31 339H49"/></g>
+  <g aria-hidden="true"><path class="edge" d="M514 245h23V561h-43v13"/><path class="wire" d="M514 359h23"/><circle cx="537" cy="359" r="3" fill="#426879"/><path class="wire" d="M514 486h23"/><circle cx="537" cy="486" r="3" fill="#426879"/></g>
+  <g id="assign"><rect x="18" y="576" width="524" height="98" rx="10" fill="#eaf3fa" stroke="#acc2d1"/>
+    <text class="label" x="32" y="606">В работе только принятая заявка</text>
+    <text class="body" x="32" y="633">Агент предлагает ИТ, Елена назначает службу.</text>
+    <text class="body" x="32" y="659">Павел берёт в работу одну задачу.</text>
+  </g>
+  <path class="edge" d="M280 674v20"/>
+  <g id="done"><rect x="18" y="696" width="524" height="72" rx="10" fill="#e5f4ed" stroke="#8ebbab"/>
+    <text class="label" x="32" y="726">Павел чинит принтер и закрывает задачу</text>
+    <text class="body" x="32" y="753">Анна видит «Завершена» в исходной карточке.</text>
+  </g>
+</svg>

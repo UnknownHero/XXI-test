@@ -29,6 +29,7 @@
     "src",
     "scripts",
     "e2e",
+    "tests",
     "*.ts"
   ]
 }

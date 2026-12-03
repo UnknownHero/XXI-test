@@ -1,6 +1,7 @@
 import { normalizeFieldSpecs } from './field-schema'
 import type { KnowledgeContext, KnowledgeInput } from './knowledge-client'
-import { routes, type Route, type Responder, type SubmittedTemplate } from './engine/routing'
+import type { SubmittedTemplate } from './engine/routing'
+import { readRecipient } from './domain/dispatch.ts'
 import { beginCall, finishCall, settings, type Context } from './engine/telemetry'
 
 export const agentTimeout = 90_000
@@ -13,7 +14,7 @@ export function agentInfo() {
     model,
     thinking,
     label: mode === 'fixture' ? 'Локальный имитатор' : 'Pi · ' + model + ' · ' + thinking,
-  }
+  } as const
 }
 
 export class AgentError extends Error {}
@@ -120,29 +121,60 @@ function readProposal(value: unknown): KnowledgeInput | null {
     ...(p.fieldSpecs ? {fieldSpecs:normalizeFieldSpecs(p.fields,p.fieldSpecs)} : {}) }
 }
 
-export async function classify(text: string, context: Context = {}, options: {
-  template?: SubmittedTemplate; knowledge?: KnowledgeContext; lastQuestion?: string
-} = {}) {
+export async function classify(
+  text: string,
+  context: Context = {},
+  options: {
+    template?: SubmittedTemplate
+    knowledge?: KnowledgeContext
+    lastQuestion?: string
+  } = {},
+) {
   return ask('route', { text, ...options }, context, undefined, (value) => {
-    const route = value.route as Route
-    const responder = value.responder as Responder
-    if (!routes.includes(route) || !['applicant', 'dispatcher','service'].includes(responder) ||
-        value.needsReview !== (responder !== 'service') ||
-        (responder === 'applicant' && route !== 'Уточнение') || (responder === 'service' && route === 'Уточнение') ||
-        typeof value.reason !== 'string' || !value.reason.trim() || value.reason.length > 400 ||
-        String(value.reply).length > 2000) throw new AgentError('Pi вернул неполную или противоречивую рекомендацию.')
-    const selected = options.knowledge?.cards.find(c=>c.id===value.templateId)
+    const recipient = readRecipient(value.route, value.responder)
+    if (
+      !recipient ||
+      value.needsReview !== (recipient.responder !== 'service') ||
+      typeof value.reason !== 'string' ||
+      !value.reason.trim() ||
+      value.reason.length > 400 ||
+      typeof value.reply !== 'string' ||
+      !value.reply.trim() ||
+      value.reply.length > 2000
+    )
+      throw new AgentError('Pi вернул неполную или противоречивую рекомендацию.')
+    const selected = options.knowledge?.cards.find((c) => c.id === value.templateId)
     const proposal = readProposal(value.proposal)
     if (proposal && (selected || !proposal.fieldSpecs?.length))
       throw new AgentError('Pi предложил неподходящую форму заявки.')
-    if (value.templateId!=null && !selected || (options.knowledge?.selectedId || options.template) && !options.knowledge?.ownProposal && value.templateId===undefined)
+    if (
+      (value.templateId != null && !selected) ||
+      ((options.knowledge?.selectedId || options.template) &&
+        !options.knowledge?.ownProposal &&
+        value.templateId === undefined)
+    )
       throw new AgentError('Pi не указал корректный выбранный шаблон.')
-    const own = value.fieldAnswers !== undefined || value.fieldErrors !== undefined ? options.knowledge?.ownProposal : null
-    const audience = { applicant:'вопрос автору', dispatcher:'решение диспетчера', service:'назначение службе' }
+    const own =
+      value.fieldAnswers !== undefined || value.fieldErrors !== undefined
+        ? options.knowledge?.ownProposal
+        : null
+    const audience = {
+      applicant: 'вопрос автору',
+      dispatcher: 'решение диспетчера',
+      service: 'назначение службе',
+    }
     return {
-      result: {...modelObservations(value,selected ?? proposal ?? own),proposal,templateId:selected?.id, route, responder, reply: String(value.reply).trim(), source:agentInfo().label,
-        needsReview: responder !== 'service', reason:value.reason.trim()},
-      decision:'Предложено: ' + route + ' · ' + audience[responder],
+      result: {
+        ...modelObservations(value, selected ?? proposal ?? own),
+        proposal,
+        templateId: selected?.id,
+        ...recipient,
+        reply: value.reply.trim(),
+        source: agentInfo().label,
+        needsReview: recipient.responder !== 'service',
+        reason: value.reason.trim(),
+      },
+      decision: 'Предложено: ' + recipient.route + ' · ' + audience[recipient.responder],
     }
   })
 }

@@ -1,0 +1,170 @@
+openapi: 3.1.0
+info: { title: Заявки клиник, version: 1.1.0 }
+servers:
+  - { url: 'http://127.0.0.1:4173/api/v1', description: Локальный Compose (DESK_PORT=4173) }
+  - { url: /api/v1, description: Текущее окружение }
+security: [{ IntegrationKey: [] }]
+paths:
+  /requests:
+    get:
+      operationId: listRequests
+      summary: Квитанции в области доступа учётной записи, от новых к старым
+      description: Разрешены только before и limit, каждый не более одного раза. limit — десятичное целое 1–100 без ведущих нулей.
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: before, in: query, description: Номер из next предыдущей страницы (не включительно), schema: { $ref: '#/components/schemas/Number' } }
+      responses:
+        '200':
+          description: Страница квитанций; next равен null в конце списка
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [receipts, next]
+                properties:
+                  receipts: { type: array, items: { $ref: '#/components/schemas/Receipt' } }
+                  next: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      operationId: registerRequest
+      summary: Регистрация после локального коммита, независимо от очереди
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [eventId, clinic, text]
+              properties:
+                eventId: { type: string, minLength: 1, maxLength: 200, example: E01 }
+                clinic: { type: string, enum: [МХЦ, Детская, Реабилитация, Стоматология, Диагностика] }
+                text: { type: string, minLength: 1, maxLength: 4000, example: Не печатает принтер регистратуры }
+      responses:
+        '201': { $ref: '#/components/responses/Registration', description: Новая регистрация }
+        '200': { $ref: '#/components/responses/Registration', description: Точный повтор; исходный номер }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/MediaType' }
+  /requests/{number}:
+    parameters: [{ $ref: '#/components/parameters/Number' }]
+    get:
+      operationId: getRequestReceipt
+      summary: Прочитать квитанцию по публичному номеру, не по eventId
+      responses:
+        '200': { $ref: '#/components/responses/Receipt' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /requests/{number}/decisions:
+    parameters: [{ $ref: '#/components/parameters/Number' }]
+    post:
+      operationId: decideRequest
+      summary: Решение диспетчера по показанной ему версии заявки
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [route, expectedVersion]
+              properties:
+                route: { enum: [ИТ, Эксплуатация, Уточнение] }
+                note: { type: string, maxLength: 2000, description: Для уточнения непустой текст вопроса обязателен }
+                expectedVersion: { type: integer, minimum: 0 }
+              if: { properties: { route: { const: Уточнение } } }
+              then: { required: [note], properties: { note: { minLength: 1 } } }
+      responses:
+        '200': { $ref: '#/components/responses/Receipt' }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/MediaType' }
+  /requests/{number}/clarifications:
+    parameters: [{ $ref: '#/components/parameters/Number' }]
+    post:
+      operationId: clarifyRequest
+      summary: Ответ автора на действующий вопрос
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [text, expectedVersion]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 2000 }
+                expectedVersion: { type: integer, minimum: 0 }
+      responses:
+        '200': { $ref: '#/components/responses/Receipt' }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/MediaType' }
+components:
+  securitySchemes:
+    IntegrationKey: { type: apiKey, in: header, name: X-API-Key }
+  parameters:
+    Number: { name: number, in: path, required: true, schema: { $ref: '#/components/schemas/Number' } }
+  responses:
+    Receipt:
+      description: Текущее состояние
+      content:
+        application/json: { schema: { $ref: '#/components/schemas/ReceiptResponse' } }
+    Registration:
+      description: Квитанция и признак повтора
+      headers:
+        Location: { required: true, schema: { type: string, format: uri-reference } }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/ReceiptResponse' }
+              - { type: object, required: [duplicate], properties: { duplicate: { type: boolean } } }
+    Error:
+      description: Ошибка обработки
+      content:
+        application/json: { schema: { type: object, required: [error], properties: { error: { type: string } } } }
+    BadInput: { $ref: '#/components/responses/Error', description: Некорректный JSON или поля }
+    Unauthorized: { $ref: '#/components/responses/Error', description: Недействующий ключ }
+    Forbidden: { $ref: '#/components/responses/Error', description: Нет права на действие }
+    NotFound: { $ref: '#/components/responses/Error', description: Нет доступной квитанции }
+    Conflict: { $ref: '#/components/responses/Error', description: Конфликт ключа события или устаревшие этап/версия }
+    TooLarge: { $ref: '#/components/responses/Error', description: Тело больше 32 КиБ }
+    MediaType: { $ref: '#/components/responses/Error', description: Требуется application/json }
+  schemas:
+    Number: { type: string, pattern: '^E[0-9]{2,19}$', example: E04 }
+    ReceiptResponse:
+      type: object
+      required: [receipt]
+      properties: { receipt: { $ref: '#/components/schemas/Receipt' } }
+    Receipt:
+      type: object
+      required: [number, eventId, clinic, registeredAt, status, phase, deliveryStatus, acknowledgedAt, route, suggestion, suggestionSource, decidedBy, decisionVersion, reply, currentQuestion]
+      properties:
+        number: { $ref: '#/components/schemas/Number' }
+        eventId: { type: string, example: E01 }
+        clinic: { type: string, example: МХЦ }
+        registeredAt: { type: string, format: date-time }
+        status: { enum: [registered, review, requested_info, queued, delivered, in_progress, done] }
+        phase: { type: string, description: Шаг обработки или ожидания, example: analysis_wait }
+        deliveryStatus: { enum: [pending, delivered] }
+        acknowledgedAt: { type: [string, 'null'], format: date-time, description: Время записи подтверждения; может быть неизвестно для старой БД }
+        route: { enum: [ИТ, Эксплуатация, null], description: Назначенная служба }
+        suggestion: { enum: [ИТ, Эксплуатация, Уточнение, null] }
+        suggestionSource: { type: [string, 'null'], description: Реальный агент или явно обозначенный имитатор }
+        decidedBy: { type: [string, 'null'], description: Учётка последнего решения или auto; null если не записано }
+        decisionVersion: { type: integer, minimum: 0, description: Основание для expectedVersion следующей команды }
+        reply: { type: [string, 'null'], description: Короткий ответ помощника }
+        currentQuestion: { type: [string, 'null'], description: Действующий вопрос автору }

@@ -1,0 +1,180 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1852" viewBox="0 0 960 1852" role="img" aria-labelledby="title desc" xml:lang="ru">
+  <title id="title">Весь путь заявки: от сообщения Анны до закрытия задачи службой</title>
+  <desc id="desc">Форма, API или подтверждённый чат ведут к регистрации в журнале клиник. Точный повтор внешнего события возвращает прежний номер. После записи Анна получает квитанцию независимо от Pi и очереди. Обработчик запрашивает рекомендацию. Диспетчер или разрешённое авторешение выбирает службу либо вопрос автору; ответ возвращается на разбор или к диспетчеру. Назначение создаёт неизменное поручение. Обработчик отправляет его по HTTP. При 503 до записи или потере ответа после записи повторяется то же поручение. В отдельной базе получателя один ticket_id соответствует одной задаче. Конфликт требует ручной сверки. Подтверждение с ожидаемым ID сохраняет только владелец попытки. Затем исполнитель принимает и закрывает задачу.</desc>
+  <defs>
+    <marker id="next" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 10 5 0 10 2.5 5z" fill="#375f79"/></marker>
+    <marker id="back" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 10 5 0 10 2.5 5z" fill="#99601a"/></marker>
+    <marker id="stop" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 10 5 0 10 2.5 5z" fill="#9a444b"/></marker>
+  </defs>
+  <style>
+    text { font-family: Arial, 'Liberation Sans', sans-serif; fill: #173146 }
+    .k { font-size: 15px; font-weight: 700; fill: #3a6176; letter-spacing: 1.2px }
+    .title { font-size: 35px; font-weight: 700 }
+    .phase { font-size: 22px; font-weight: 700 }
+    .num { font-size: 16px; font-weight: 700; fill: white; text-anchor: middle }
+    .label { font-size: 15.5px; font-weight: 700; fill: #345b70 }
+    .action { font-size: 22px; font-weight: 700 }
+    .body { font-size: 18px; fill: #344c5c }
+    .code { font: 17px Menlo, Consolas, monospace; fill: #264b62 }
+    .edge { font-size: 15.5px; font-weight: 700; fill: #375f79 }
+    .warm { fill: #805012 } .red { fill: #923d44 } .green { fill: #146054 }
+    .box, .gate, .db, .human, .wait, .halt { stroke-width: 1.6 }
+    .box { fill: white; stroke: #9eb4c2 } .gate { fill: #e9f1f8; stroke: #6589a0 }
+    .db { fill: #e8f5f0; stroke: #72a799 } .human { fill: #edf2fb; stroke: #94a8c8 }
+    .wait { fill: #fff5e3; stroke: #c69b58 } .halt { fill: #fff0ef; stroke: #c48388 }
+    .flow, .return, .deny { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round }
+    .flow { stroke: #375f79; marker-end: url(#next) }
+    .return { stroke: #99601a; stroke-dasharray: 6 5; marker-end: url(#back) }
+    .deny { stroke: #9a444b; marker-end: url(#stop) }
+  </style>
+  <rect x="1" y="1" width="958" height="1850" rx="14" fill="#fff" stroke="#bacdd6" stroke-width="2"/>
+  <path d="M2 118h956v390H2z M2 979h956v630H2z" fill="#f5f8fa"/>
+  <path d="M2 118h956 M2 508h956 M2 979h956 M2 1609h956 M28 1779h904" stroke="#cbd9df" fill="none"/>
+  <text class="k" x="30" y="29">ПЯТЬ КЛИНИК  /  КАРТА ПРОЦЕССА</text>
+  <text class="title" x="30" y="70">От обращения до закрытия заявки</text>
+  <text class="body" x="31" y="100">Пример: Анна из МХЦ пишет «Не печатает принтер регистратуры».</text>
+  <path class="flow" d="M685 41h35"/><text class="edge" x="731" y="46">следующий шаг</text>
+  <path class="return" d="M685 68h35"/><text class="edge warm" x="731" y="73">возврат или повтор</text>
+
+  <path class="deny" d="M685 95h35"/><text class="edge red" x="731" y="100">нужна ручная сверка</text>
+
+  <!-- 01. Both entry paths converge. A receipt and a ready job are two effects of the same commit. -->
+  <g transform="translate(28 131)"><rect width="36" height="27" rx="6" fill="#26475c"/><text class="num" x="18" y="19">01</text><text class="phase" x="47" y="21">Регистрация</text></g>
+  <g id="intake-paths">
+    <path class="flow" d="M265 251v27"/><path class="flow" d="M732 251v15H360v12"/>
+    <path class="flow" d="M478 332h75"/>
+    <path class="flow" d="M265 385v29"/><text class="edge" x="277" y="405">новая заявка</text>
+    <path class="flow" d="M478 459h75"/><text class="edge" x="517" y="449" text-anchor="middle">коммит</text>
+    <path class="flow" d="M265 500v55"/>
+  </g>
+  <g id="form" transform="translate(52 174)"><rect class="human" width="426" height="77" rx="9"/>
+    <text class="label" x="16" y="22">АННА · ФОРМА ИЛИ API</text><text class="action" x="16" y="47">Отправить описание поломки</text><text class="code" x="16" y="68">POST /api/v1/requests</text>
+  </g>
+  <g id="chat" transform="translate(556 174)"><rect class="human" width="352" height="77" rx="9"/>
+    <text class="label" x="15" y="22">ЧАТ · НОМЕР ЧЕРНОВИКА СОХРАНИТСЯ</text><text class="action" x="15" y="47">Уточнить текст с Pi: /chat</text><text class="body" x="15" y="68">Подтвердить или передать Елене.</text>
+  </g>
+  <g id="check-event" transform="translate(52 281)"><path class="gate" d="M12 0h402l12 52-12 52H12L0 52z"/>
+    <text class="label" x="23" y="23">WEB · СЕССИЯ ИЛИ X-API-Key</text><text class="action" x="23" y="50">Проверить автора, клинику и ввод</text>
+    <text class="body" x="23" y="74">Форма и API: ищем пару (клиника, eventId).</text><text class="body" x="23" y="96">Для чата проверяем владельца и chatId.</text>
+  </g>
+  <g id="intake-return" transform="translate(556 281)"><rect class="box" width="352" height="104" rx="9"/>
+    <text class="label" x="15" y="23">БЕЗ НОВОЙ ЗАПИСИ · ОТВЕТ REST</text>
+    <text class="body" x="15" y="48">Точный повтор → <tspan font-weight="bold">200</tspan>, старый номер.</text>
+    <text class="body" x="15" y="71">Тот же ключ, другой текст → <tspan font-weight="bold">409</tspan>.</text>
+    <text class="body" x="15" y="94">400: поля. 401 / 403: ключ или права.</text>
+  </g>
+  <g id="registered" transform="translate(52 417)"><rect class="db" width="426" height="83" rx="9"/>
+    <text class="label green" x="16" y="22">requests.sqlite · registered</text><text class="action" x="16" y="49">Сохранить заявку, номер и историю</text><text class="body" x="16" y="72">Все три записи — в одной транзакции.</text>
+  </g>
+  <g id="receipt" transform="translate(556 417)"><rect class="db" width="352" height="83" rx="9"/>
+    <text class="label green" x="15" y="22">КВИТАНЦИЯ · REST: 201 + Location</text><text class="action" x="15" y="49">Анна получает номер E01</text><text class="body" x="15" y="72">Не ждём ни Pi, ни очередь службы.</text>
+  </g>
+
+  <!-- 02. The long return on the right is reanalysis; a manually taken-over reply goes straight to Elena. -->
+  <g transform="translate(28 518)"><rect width="36" height="27" rx="6" fill="#26475c"/><text class="num" x="18" y="19">02</text><text class="phase" x="47" y="21">Разбор и выбор</text></g>
+  <g id="decision-paths">
+    <path class="return" d="M478 615h75"/><text class="edge warm" x="517" y="605" text-anchor="middle">сбой</text>
+    <path class="return" d="M908 916h28V547H365v8"/><text class="edge warm" x="641" y="540">на повторный разбор</text>
+    <path d="M908 606h28" fill="none" stroke="#99601a" stroke-width="2.5" stroke-dasharray="6 5"/><circle cx="936" cy="606" r="3.5" fill="#99601a"/>
+    <path class="return" d="M52 1094H18V699h240q7-11 14 0h339v14"/>
+    <path d="M52 478H18v221" fill="none" stroke="#99601a" stroke-width="2.5" stroke-dasharray="6 5"/><circle cx="18" cy="699" r="3.5" fill="#99601a"/>
+    <text class="edge warm" x="310" y="692">ручной перехват до первой отправки</text>
+    <path class="return" d="M678 676v37"/><text class="edge warm" x="690" y="701">позвать Елену</text>
+    <path class="flow" d="M265 676v37"/>
+    <path class="flow" d="M478 763h75"/><text class="edge" x="517" y="753" text-anchor="middle">нет</text>
+    <path class="flow" d="M265 813v52"/><text class="edge" x="276" y="838">да · auto</text>
+    <path class="flow" d="M665 813v31H369v21"/><text class="edge" x="463" y="837">выбор Елены</text>
+    <path class="flow" d="M478 912h75"/><text class="edge" x="517" y="902" text-anchor="middle">нет</text>
+    <path class="return" d="M849 860v-44"/><text class="edge warm" x="837" y="840" text-anchor="end">при перехвате</text>
+    <path class="flow" d="M265 957v67"/><text class="edge" x="277" y="989">да · ИТ или эксплуатация</text>
+  </g>
+  <g id="analyze" transform="translate(52 558)"><rect class="box" width="426" height="118" rx="9"/>
+    <text class="label" x="16" y="23">ОБРАБОТЧИК (worker) · БЕРЁТ НА ВРЕМЯ</text><text class="action" x="16" y="50">Текст и контекст → Pi /route</text>
+    <text class="body" x="16" y="70">Проверить маршрут, адресата и ответ.</text><text class="body" x="16" y="90">В карточке: совет — ИТ, route = null.</text><text class="body" x="16" y="110">В демо вместо Pi — имитатор.</text>
+  </g>
+  <g id="analysis-failure" transform="translate(556 558)"><rect class="wait" width="352" height="118" rx="9"/>
+    <text class="label warm" x="15" y="23">РАЗБОР НЕ ЗАКОНЧЕН</text><text class="action" x="15" y="50">Pi молчит или worker упал</text>
+    <text class="body" x="15" y="74">После паузы — повторный разбор.</text><text class="body" x="15" y="97">Старый токен не даст затереть ответ.</text>
+  </g>
+  <g id="routing-policy" transform="translate(52 716)"><path class="gate" d="M12 0h402l12 48.5L414 97H12L0 48.5z"/>
+    <text class="label" x="23" y="22">ПРАВИЛО ПРИЛОЖЕНИЯ · review</text><text class="action" x="23" y="48">Можно решить автоматически?</text>
+    <text class="body" x="23" y="68">Авто включено и следующий шаг —</text><text class="body" x="23" y="88">вопрос автору или назначение службы.</text>
+  </g>
+  <g id="dispatcher" transform="translate(556 716)"><rect class="human" width="352" height="97" rx="9"/>
+    <text class="label" x="15" y="22">ЕЛЕНА · ДИСПЕТЧЕР · …/decisions</text><text class="action" x="15" y="47">Выбрать службу или вопрос</text>
+    <text class="body" x="15" y="68">Отправить решение с expectedVersion.</text><text class="body" x="15" y="88">Версия устарела → 409: перечитать.</text>
+  </g>
+  <g id="decision" transform="translate(52 868)"><path class="gate" d="M12 0h402l12 44.5L414 89H12L0 44.5z"/>
+    <text class="label" x="23" y="23">РЕШЕНИЕ · НЕ СОВЕТ МОДЕЛИ</text><text class="action" x="23" y="50">Назначена служба?</text>
+    <text class="body" x="23" y="75">Выбор и его автор → dispatch_decisions.</text>
+  </g>
+  <g id="clarification" transform="translate(556 860)"><rect class="wait" width="352" height="104" rx="9"/>
+    <text class="label warm" x="15" y="22">ВОПРОС АВТОРУ · requested_info</text><text class="action" x="15" y="48">Анна дополняет описание</text>
+    <text class="body" x="15" y="73">Ответ и версия → …/clarifications.</text><text class="body" x="15" y="95">Тот же номер. Поручения ещё нет.</text>
+  </g>
+
+  <!-- 03. HTTP crosses between the two independent stores. A missing ACK goes back to SEND, not to intake or Pi. -->
+  <g transform="translate(28 991)"><rect width="36" height="27" rx="6" fill="#26475c"/><text class="num" x="18" y="19">03</text><text class="phase" x="47" y="21">Доставка</text></g>
+  <g id="delivery-paths">
+    <path class="flow" d="M265 1141v49"/>
+    <path class="flow" d="M478 1240h75"/><text class="edge" x="517" y="1229" text-anchor="middle">HTTP</text>
+    <path class="return" d="M813 1193v-49"/><text class="edge warm" x="823" y="1173">503</text>
+    <path class="return" d="M632 1141v28H383v21"/><text class="edge warm" x="440" y="1162">тот же снимок</text>
+    <path class="flow" d="M732 1287v49"/><text class="edge" x="744" y="1320">да</text>
+    <path class="return" d="M908 1374h25v-295h-22"/><text class="edge warm" x="921" y="1320" text-anchor="end">обрыв</text>
+    <path class="deny" d="M908 1258h18q7-11 14 0h10v279h-39"/>
+    <path class="flow" d="M556 1397h-75"/><text class="edge" x="517" y="1387" text-anchor="middle">ответ</text>
+    <path class="deny" d="M732 1451v50"/><text class="edge red" x="744" y="1482">409</text>
+    <path class="deny" d="M395 1451v29h235v21"/><text class="edge red" x="438" y="1473">неверная квитанция</text>
+    <path class="flow" d="M265 1451v50"/><text class="edge" x="277" y="1482">да</text>
+    <path class="return" d="M618 1603v5H272q-7-11-14 0H24v-350h25"/>
+    <path class="flow" d="M265 1598v63"/>
+  </g>
+  <g id="outbox" transform="translate(52 1027)"><rect class="db" width="426" height="114" rx="9"/>
+    <text class="label green" x="16" y="23">ЖУРНАЛ КЛИНИК · queued</text><text class="action" x="16" y="50">Зафиксировать назначение</text>
+    <text class="body" x="16" y="76">Одна транзакция: выбор службы, история</text><text class="body" x="16" y="100">и снимок задачи в <tspan class="code">delivery_outbox</tspan>.</text>
+  </g>
+  <g id="retry-delivery" transform="translate(556 1027)"><rect class="wait" width="352" height="114" rx="9"/>
+    <text class="label warm" x="15" y="23">ПОВТОР ПОСЛЕ ПАУЗЫ · pending</text><text class="action" x="15" y="50">Нет подтверждения</text>
+    <text class="body" x="15" y="76">503 до записи: в очереди задачи нет.</text><text class="body" x="15" y="100">Ответ пропал после записи: уже есть.</text>
+  </g>
+  <g id="send" transform="translate(52 1193)"><rect class="box" width="426" height="94" rx="9"/>
+    <text class="label" x="16" y="22">WORKER · ТОТ ЖЕ ID И ТЕ ЖЕ ДАННЫЕ</text><text class="action" x="16" y="50">Отправить снимок: POST /tasks</text>
+    <text class="code" x="16" y="77">{ticket_id, clinic, text, route}</text>
+  </g>
+  <g id="receiver" transform="translate(556 1193)"><path class="gate" d="M12 0h328l12 47-12 47H12L0 47z"/>
+    <text class="label" x="22" y="22">HTTP-ПРИЁМНИК СЛУЖБЫ</text><text class="action" x="22" y="50">Можно принять поручение?</text>
+    <text class="body" x="22" y="77">Неверный ключ → 401, отказ → 503.</text>
+  </g>
+  <g id="receiver-store" transform="translate(556 1339)"><rect class="db" width="352" height="112" rx="9"/>
+    <text class="label green" x="15" y="22">queue.sqlite · ТАБЛИЦА queue_tasks</text><text class="action" x="15" y="48">ticket_id — уникальный ключ</text>
+    <text class="body" x="15" y="72">Новый ID → создать задачу → <tspan font-weight="bold">201</tspan>.</text>
+    <text class="body" x="15" y="96">Тот же ID и поля → без вставки → <tspan font-weight="bold">200</tspan>.</text>
+  </g>
+  <g id="validate-ack" transform="translate(52 1339)"><path class="gate" d="M12 0h402l12 56-12 56H12L0 56z"/>
+    <text class="label" x="23" y="22">WORKER · ПРОВЕРКА ОТВЕТА 201 / 200</text><text class="action" x="23" y="50">В ответе ожидаемый ticket_id?</text>
+    <text class="body" x="23" y="75">Даже верный ответ сохраняет лишь владелец</text><text class="body" x="23" y="98">текущей попытки. Запоздалый не запишется.</text>
+  </g>
+  <g id="acked" transform="translate(52 1504)"><rect class="db" width="426" height="94" rx="9"/>
+    <text class="label green" x="16" y="23">ЖУРНАЛ КЛИНИК · delivered</text><text class="action" x="16" y="50">Отметить доставку</text>
+    <text class="body" x="16" y="77">Подтверждение, время и история — вместе.</text>
+  </g>
+  <g id="blocked" transform="translate(556 1504)"><rect class="halt" width="352" height="99" rx="9"/>
+    <text class="label red" x="15" y="22">СТОП · АВТОПОВТОР ВЫКЛЮЧЕН</text><text class="action" x="15" y="47">Елена сверяет с получателем</text>
+    <text class="body" x="15" y="69">409: тот же ID, но другие данные.</text><text class="body" x="15" y="90">После исправления — тот же POST.</text>
+  </g>
+
+  <!-- 04. Receipt of the task is not completion of the employee's work. -->
+  <g transform="translate(28 1621)"><rect width="36" height="27" rx="6" fill="#26475c"/><text class="num" x="18" y="19">04</text><text class="phase" x="47" y="21">Исполнение</text></g>
+  <path class="flow" d="M478 1711h75"/>
+  <g id="in-progress" transform="translate(52 1664)"><rect class="human" width="426" height="91" rx="9"/>
+    <text class="label" x="16" y="22">ИСПОЛНИТЕЛЬ · in_progress</text><text class="action" x="16" y="50">Павел из ИТ берёт задачу в работу</text>
+    <text class="body" x="16" y="75">В другой службе её взять нельзя.</text>
+  </g>
+  <g id="done" transform="translate(556 1664)"><rect width="352" height="91" rx="9" fill="#155d53"/>
+    <text class="label" x="15" y="22" style="fill:#d7eee8">ИСПОЛНИТЕЛЬ · done</text><text class="action" x="15" y="50" style="fill:white">Закрыть после ремонта</text>
+    <text class="body" x="15" y="75" style="fill:white">Анна видит итог под своим номером.</text>
+  </g>
+  <text class="label" x="31" y="1806">КАК СВЕРИТЬ</text><text class="body" x="164" y="1806">GET /api/v1/requests/{number} — квитанция и состояние доставки.</text>
+  <text class="body" x="164" y="1833">report.sql считает заявки без подтверждения, включая ожидающие автора.</text>
+</svg>

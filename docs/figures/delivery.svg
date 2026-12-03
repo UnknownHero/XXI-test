@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="586" viewBox="0 0 640 586" role="img" aria-labelledby="title desc" xml:lang="ru">
+  <title id="title">Сломался принтер. Что дальше?</title>
+  <desc id="desc">Анна сообщает о поломке и сразу получает номер сохранённой заявки. Помощник предлагает ИТ, а диспетчер Елена решает, кому поручить ремонт. Пока связи с ИТ нет, приложение само повторяет отправку. Когда поручение доходит, ИТ узнаёт возможный повтор по номеру поручения. Павел получает одну задачу, чинит принтер и закрывает её. Анна видит результат.</desc>
+  <style>
+    text { font-family: Arial, 'Liberation Sans', sans-serif; fill: #183649 }
+    .title { font-size: 32px; font-weight: 700 }
+    .step { font-size: 26px; font-weight: 700 }
+    .detail { font-size: 22px; fill: #314c5e }
+    .number { font-size: 22px; font-weight: 700; fill: white; text-anchor: middle }
+    .arrow { fill: none; stroke: #74909d; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round }
+  </style>
+  <rect x="1" y="1" width="638" height="584" rx="15" fill="#fff" stroke="#c2d3d9" stroke-width="2"/>
+  <g transform="translate(24 22)" fill="none" stroke="#315c71" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+    <path d="M8 11V2h21v9 M8 29H3V12h31v17h-5 M8 22h21v13H8z M13 28h11"/><circle cx="28" cy="17" r="1.5" fill="#315c71" stroke="none"/>
+  </g>
+  <text class="title" x="78" y="52">Сломался принтер. Что дальше?</text>
+  <path d="M24 74h592" stroke="#c9d8de"/>
+
+  <!-- Один путь сверху вниз; задержка отправки не возвращает Анну к началу. -->
+  <path class="arrow" d="M43 134v55m-5-6 5 6 5-6 M43 236v55m-5-6 5 6 5-6 M43 339v55m-5-6 5 6 5-6 M43 442v57m-5-6 5 6 5-6"/>
+  <g id="receipt">
+    <circle cx="43" cy="111" r="19" fill="#315c71"/><text class="number" x="43" y="119">1</text>
+    <text class="step" x="78" y="119">Анна сообщает о поломке</text>
+    <text class="detail" x="78" y="148">Приложение сохраняет заявку. Анна сразу</text>
+    <text class="detail" x="78" y="174">получает квитанцию с номером, не дожидаясь ИТ.</text>
+  </g>
+  <g id="decision">
+    <circle cx="43" cy="213" r="19" fill="#315c71"/><text class="number" x="43" y="221">2</text>
+    <text class="step" x="78" y="221">Диспетчер Елена выбирает службу</text>
+    <text class="detail" x="78" y="250">Помощник предлагает ИТ. Елена соглашается.</text>
+    <text class="detail" x="78" y="276">Если не хватает деталей, она спрашивает Анну.</text>
+  </g>
+  <g id="delivery">
+    <rect x="67" y="296" width="556" height="98" rx="9" fill="#fff5e3"/>
+    <circle cx="43" cy="316" r="19" fill="#8b581e"/><text class="number" x="43" y="324">3</text>
+    <text class="step" x="78" y="324">Приложение передаёт поручение в ИТ</text>
+    <text class="detail" x="78" y="353">ИТ не отвечает? Приложение попробует позже.</text>
+    <text class="detail" x="78" y="379">Анне не нужно подавать заявку ещё раз.</text>
+  </g>
+  <g id="task">
+    <circle cx="43" cy="419" r="19" fill="#315c71"/><text class="number" x="43" y="427">4</text>
+    <text class="step" x="78" y="427">Связь вернулась. У ИТ одна задача</text>
+    <text class="detail" x="78" y="456">Если поручение пришло дважды, ИТ узнаёт его</text>
+    <text class="detail" x="78" y="482">по номеру и не создаёт вторую задачу.</text>
+  </g>
+  <g id="repair">
+    <circle cx="43" cy="525" r="19" fill="#176256"/><text class="number" x="43" y="533">5</text>
+    <text class="step" x="78" y="533">Павел из ИТ чинит принтер</text>
+    <text class="detail" x="78" y="562">Он закрывает задачу. Анна видит «Завершена».</text>
+  </g>
+</svg>

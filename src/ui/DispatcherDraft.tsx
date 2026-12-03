@@ -51,7 +51,7 @@ export function DispatcherDraft({
           disabled={op.busy}
           onClick={() =>
             void op.run(async () => {
-              const result = await api<Detail>('manual', { chatId: id })
+              const result = await api('manual', { chatId: id })
               changed()
               open(result.id)
             })

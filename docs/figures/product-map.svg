@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="663" viewBox="0 0 800 663" xml:lang="ru" role="img" aria-labelledby="title desc">
+<title id="title">Как устроен сервис для клиник</title><desc id="desc">Три способа подачи ведут в один сервис. Администраторы видят заявки своей клиники, диспетчер работает со всеми клиниками, а службы — со своими задачами. Помощник, каталог, доставка и отчётность поддерживают эту работу; права зависят от роли.</desc>
+<style>
+text {font-family:Arial,'Liberation Sans',sans-serif;fill:#192e40}
+.title {font-size:32px;font-weight:700}.head {font-size:21px;font-weight:700}.note {font-size:17px;fill:#3f5363}.k {font-size:15px;font-weight:700;letter-spacing:1.3px;fill:#406478}.code {font:16px Menlo,Consolas,monospace;fill:#365367}
+</style><defs><marker id="arrow" viewBox="0 0 8 8" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 8 4 0 8z" fill="#536e7e"/></marker></defs>
+<rect x="1" y="1" width="798" height="661" rx="18" fill="#fcfdfd" stroke="#bdcdd5"/>
+<text x="30" y="35" class="k">ОБЗОР  /  ВНУТРЕННИЕ ЗАЯВКИ</text>
+<text x="30" y="77" class="title">Как устроен сервис для клиник</text>
+<rect x="20" y="101" width="760" height="126" rx="12" fill="#f1f5f8" stroke="#bdcdd5"/>
+<text x="38" y="130" class="k">01   СПОСОБЫ ПОДАЧИ</text>
+<rect x="38" y="144" width="228" height="66" rx="12" fill="#ffffff" stroke="#bdcdd5"/>
+<g transform="translate(51 156)">
+<path d="M0 0h24v20H0z M0 6h24 M5 11h13 M5 15h8" fill="none" stroke="#406478" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="86" y="171" class="head">Веб-форма</text>
+<text x="50" y="197" class="note">Заполнить поля</text>
+<rect x="286" y="144" width="228" height="66" rx="12" fill="#ffffff" stroke="#bdcdd5"/>
+<g transform="translate(299 156)">
+<path d="M0 0h24v15H10l-6 6v-6H0z M5 5h14 M5 10h8" fill="none" stroke="#406478" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="334" y="171" class="head">Чат</text>
+<text x="298" y="197" class="note">Описать своими словами</text>
+<rect x="534" y="144" width="228" height="66" rx="12" fill="#ffffff" stroke="#bdcdd5"/>
+<g transform="translate(547 156)">
+<path d="M7 3 1 10l6 7 M18 3l6 7-6 7 M15 1l-5 18" fill="none" stroke="#406478" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="582" y="171" class="head">REST API</text>
+<text x="546" y="197" class="note">Из внешней системы</text>
+<rect x="20" y="241" width="760" height="194" rx="12" fill="#eaf6f3" stroke="#9ac2ba"/>
+<text x="38" y="271" class="k" style="fill:#14645d">02   РАБОЧИЕ МЕСТА</text>
+<rect x="38" y="286" width="228" height="132" rx="12" fill="#ffffff" stroke="#bdcdd5"/>
+<text x="52" y="318" class="head">Администраторы</text>
+<path d="M52 330h34" fill="none" stroke="#14645d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="52" y="355" class="note">Заявки своей клиники:</text>
+<text x="52" y="378" class="note">подают, уточняют,</text>
+<text x="52" y="401" class="note">следят за статусом.</text>
+<rect x="286" y="286" width="228" height="132" rx="12" fill="#ffffff" stroke="#bdcdd5"/>
+<text x="300" y="318" class="head">Диспетчер</text>
+<path d="M300 330h34" fill="none" stroke="#14645d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="300" y="355" class="note">Заявки всех клиник:</text>
+<text x="300" y="378" class="note">задаёт вопросы автору</text>
+<text x="300" y="401" class="note">и назначает службу.</text>
+<rect x="534" y="286" width="228" height="132" rx="12" fill="#ffffff" stroke="#bdcdd5"/>
+<text x="548" y="318" class="head">Службы</text>
+<path d="M548 330h34" fill="none" stroke="#14645d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="548" y="355" class="note">Задачи своей службы:</text>
+<text x="548" y="378" class="note">принимают в работу</text>
+<text x="548" y="401" class="note">и отмечают результат.</text>
+<rect x="20" y="449" width="760" height="192" rx="12" fill="#f1f5f8" stroke="#bdcdd5"/>
+<text x="38" y="480" class="k">03   ВОЗМОЖНОСТИ СИСТЕМЫ</text>
+<text x="38" y="506" class="note">Доступ к настройкам и данным зависит от роли.</text>
+<text x="38" y="539" class="head">Помощник</text>
+<text x="38" y="562" class="note">Предлагает маршрут или вопрос</text>
+<text x="413" y="539" class="head">Каталог и формы</text>
+<text x="413" y="562" class="note">Задают поля для уточнения</text>
+<text x="38" y="598" class="head">Доставка</text>
+<text x="38" y="621" class="note">Повторяет отправку при обрыве связи</text>
+<text x="413" y="598" class="head">Отчёт и диагностика</text>
+<text x="413" y="621" class="note">Показывают нагрузку и сбои</text>
+</svg>

@@ -12,7 +12,7 @@ x-env: &env
   QUEUE_KEY: local-queue-demo
   KNOWLEDGE_URL: http://knowledge:4191
   KNOWLEDGE_KEY: clinic-knowledge-internal
-  AGENT_MODE: pi
+  AGENT_MODE: ${AGENT_MODE:-pi}
   AGENT_URL: http://agent:8787
   AGENT_KEY: clinic-desk-internal
   PI_MODEL: gpt-6-luna
@@ -59,6 +59,12 @@ services:
   web:
     <<: *app
     environment: *env
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      start_period: 8s
+      start_interval: 1s
+      timeout: 4s
     ports:
       - "${DESK_BIND:-127.0.0.1}:${DESK_PORT:-4173}:3000"
     volumes: [tickets:/data]
@@ -76,6 +82,12 @@ services:
       QUEUE_HOST: 0.0.0.0
       QUEUE_KEY: local-queue-demo
     volumes: [destination:/data]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8765/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      start_period: 8s
+      start_interval: 1s
+      timeout: 4s
   checks:
     profiles: [checks]
     build:

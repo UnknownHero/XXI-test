@@ -28,6 +28,17 @@ const queueTicket = (page: Page, table: string, number: string) =>
     .getByRole('table', { name: table, exact: true })
     .getByRole('row')
     .filter({ has: page.getByRole('button', { name: number, exact: true }) })
+async function finishAs(page: Page, number: string, worker: RegExp, owner: RegExp) {
+  await login(page, 'Исполнитель', worker)
+  await ticketRow(page, number).click()
+  await page.getByRole('button', { name: 'Принять в работу' }).click()
+  await expect(currentPhase(page)).toHaveText('В работе')
+  await page.getByRole('button', { name: 'Завершить задачу' }).click()
+  await expect(currentPhase(page)).toHaveText('Завершена')
+  await login(page, 'Администратор', owner)
+  await ticketRow(page, number).click()
+  await expect(currentPhase(page)).toHaveText('Завершена')
+}
 async function verifyQueueFilters(
   page: Page,
   table: string,
@@ -216,6 +227,42 @@ test('E02 и E03 · маршруты, уточнение и потеря HTTP-п
   await expect(event(page, 'author_replied')).toContainText('В кабинете 12 не работает принтер')
   await expect(event(page, 'reanalysis_wait')).toHaveCount(1)
   await expect(event(page, 'recommendation_ready')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Отправить в службу · ИТ' }).click()
+
+  // A receiver acknowledgment is not the employee's result. Finish both jobs as their services.
+  await finishAs(page, id, /Илья/, /Ирина/)
+  await finishAs(page, vagueNumber, /Павел/, /Анна/)
+})
+
+test('Ответ «Не знаю» и два вида работ: Елена выясняет причину, оба исполнителя закрывают свои задачи', async ({ page }) => {
+  await toggleAutoDispatcher(page, true)
+  const submit = async (owner: RegExp, text: string) => {
+    await login(page, 'Администратор', owner)
+    await page.getByLabel('Что произошло?').fill(text)
+    await page.getByRole('button', { name: 'Зарегистрировать заявку' }).click()
+    return (await page.locator('.wb-receipt-code b').innerText()).trim()
+  }
+  const vague = await submit(/Анна/, 'В кабинете опять проблема')
+  await page.getByRole('button', { name: 'Открыть карточку' }).click()
+  await page.getByLabel('Ответ по заявке', { exact: true }).fill('Не знаю')
+  await page.getByRole('button', { name: 'Отправить ответ' }).click()
+  await expect(event(page, 'author_replied')).toContainText('Не знаю')
+  const mixed = await submit(/Ирина/, 'Протёк кран и не работает компьютер')
+  await login(page, 'Диспетчер', /Елена/)
+  for (const [number, service, finding] of [
+    [vague, 'ИТ', 'Регистратура подтвердила поломку принтера.'],
+    [mixed, 'Эксплуатация', 'Ирина проверила компьютер: он работает. Остался кран.'],
+  ]) {
+    await ticketRow(page, number).click()
+    await expect(currentPhase(page)).toHaveText('Ждёт подтверждения маршрута')
+    await expect(event(page, 'route_confirmed')).toHaveCount(0)
+    await page.getByRole('combobox', { name: 'Маршрут' }).selectOption(service)
+    await page.getByLabel('Комментарий к решению').fill(finding)
+    await page.getByRole('button', { name: 'Отправить в службу · ' + service }).click()
+    await expect(event(page, 'route_confirmed')).toContainText(finding)
+  }
+  await finishAs(page, vague, /Павел/, /Анна/)
+  await finishAs(page, mixed, /Илья/, /Ирина/)
 })
 
 test('Диспетчер сразу выбирает действие по переданной заявке и ведёт переписку с автором', async ({ page }) => {

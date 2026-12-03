@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="750" viewBox="0 0 560 750" role="img" aria-labelledby="title desc" xml:lang="ru">
+  <title id="title">Агент спрашивает ещё раз</title>
+  <desc id="desc">Анна регистрирует заказ ножниц. Агент возвращает вопрос автору, и включённый автодиспетчер его отправляет. Анна указывает только количество. Агенту передают её ответ и прежний вопрос. Анна получает ещё один вопрос, только о виде и дате. После полного ответа программа назначает эксплуатацию. Илья получает одну задачу, берёт её в работу, выдаёт ножницы и закрывает заказ; Анна видит результат.</desc>
+  <defs><marker id="next" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 10 5 0 10 2 5z" fill="#426879"/></marker></defs>
+  <style>
+    text { font-family: Arial, 'Liberation Sans', sans-serif; fill: #183649 }
+    .title { font-size: 29px; font-weight: 700 } .label { font-size: 23px; font-weight: 700 }
+    .body { font-size: 22px; fill: #304b5c }
+    .wire, .edge { fill: none; stroke: #426879; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round }
+    .edge { marker-end: url(#next) }
+  </style>
+  <rect x="1" y="1" width="558" height="748" rx="14" fill="#fff" stroke="#bfd0d8" stroke-width="2"/>
+  <g aria-hidden="true" transform="translate(20 16)"><rect width="36" height="36" rx="8" fill="#e6f1f5"/><path d="M6 6h24v18H15l-7 6v-6H6z M14 13a4 4 0 1 1 6 3c-1.6 1-2 2-2 3 M18 22h.1" fill="none" stroke="#315c71" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></g>
+  <text class="title" x="66" y="44">Агент спрашивает ещё раз</text><path d="M20 62h520" stroke="#c9d8de"/>
+  <g id="order"><rect x="18" y="78" width="524" height="98" rx="10" fill="#edf4f7" stroke="#abc1cc"/>
+    <text class="label" x="32" y="108">Анна: «Нужны новые ножницы»</text>
+    <text class="body" x="32" y="135">У Анны уже есть номер. До выбора службы</text>
+    <text class="body" x="32" y="161">у исполнителя нет задачи.</text>
+  </g>
+  <path class="edge" d="M280 176v20"/>
+  <g id="first-question"><rect x="18" y="198" width="524" height="124" rx="10" fill="#fff4e1" stroke="#d9b67f"/>
+    <text class="label" x="32" y="228">Агент вернул вопрос для Анны</text>
+    <text class="body" x="32" y="255">«Какие ножницы, сколько и к какой дате?»</text>
+    <text class="body" x="32" y="281">Автодиспетчер отправляет этот вопрос.</text>
+    <text class="body" x="32" y="307">Анна отвечает в карточке: «Количество — 3».</text>
+  </g>
+  <path class="edge" d="M280 322v20"/>
+  <g id="next-question"><rect x="18" y="344" width="524" height="124" rx="10" fill="#fff4e1" stroke="#d9b67f"/>
+    <text class="label" x="32" y="374">Агент: «Какие ножницы и к какой дате?»</text>
+    <text class="body" x="32" y="401">Ему передали прежний вопрос и ответ Анны.</text>
+    <text class="body" x="32" y="427">Три пары уже записаны. Номер тот же,</text>
+    <text class="body" x="32" y="453">количество повторять не нужно.</text>
+  </g>
+  <path class="edge" d="M280 468v20"/>
+  <g id="route"><rect x="18" y="490" width="524" height="124" rx="10" fill="#eaf3fa" stroke="#acc2d1"/>
+    <text class="label" x="32" y="520">Анна: «Канцелярские, к 25.10.2030»</text>
+    <text class="body" x="32" y="547">Теперь все поля заполнены. Автодиспетчер</text>
+    <text class="body" x="32" y="573">назначает эксплуатацию. Служба принимает</text>
+    <text class="body" x="32" y="599">одну задачу по этому заказу.</text>
+  </g>
+  <path class="edge" d="M280 614v20"/>
+  <g id="done"><rect x="18" y="636" width="524" height="98" rx="10" fill="#e5f4ed" stroke="#8ebbab"/>
+    <text class="label" x="32" y="666">Илья выдаёт три пары ножниц</text>
+    <text class="body" x="32" y="693">Он берёт заказ в работу, после выдачи</text>
+    <text class="body" x="32" y="719">закрывает его. У Анны — «Завершена».</text>
+  </g>
+</svg>

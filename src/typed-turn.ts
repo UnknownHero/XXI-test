@@ -6,11 +6,8 @@ import {
 } from './field-schema'
 import type { ChatTemplate, KnowledgeInput } from './knowledge-client'
 
-export type FieldMap = Record<string, unknown>
-export interface FieldObservations {
-  fieldAnswers?: FieldMap
-  fieldErrors?: Record<string, string>
-}
+import type { FieldMap, FieldObservations } from './domain/knowledge.ts'
+export type { FieldMap, FieldObservations } from './domain/knowledge.ts'
 type Card = KnowledgeInput & { id: string; fieldSpecs?: FieldSpec[] }
 
 // Keep broad keyword search for catalogue retrieval separate from selecting a

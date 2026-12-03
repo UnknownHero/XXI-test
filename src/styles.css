@@ -1829,6 +1829,8 @@ a:focus-visible {
 }
 .state-author_wait,
 .state-analysis_retry,
+.state-delivery_blocked,
+.state-delivery_conflict,
 .state-delivery_retry,
 .state-delivery_retry_requested {
   background: #ffeadf;

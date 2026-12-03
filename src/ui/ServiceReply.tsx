@@ -18,7 +18,8 @@ export function ServiceReply({
   const next = ticket.status === 'delivered' ? 'Принять в работу' : 'Завершить задачу'
   const send = (move: boolean) =>
     void op.run(async () => {
-      const result = await api<Detail>('serviceReply', {
+      if (ticket.status !== 'delivered' && ticket.status !== 'in_progress') return
+      const result = await api('serviceReply', {
         id: ticket.id,
         key,
         expectedStatus: ticket.status,

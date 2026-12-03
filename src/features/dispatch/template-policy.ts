@@ -1,0 +1,197 @@
+import { checkedTurn, matchingCard } from '../../typed-turn.ts'
+import type { ChatTemplate, KnowledgeContext } from '../../knowledge-client.ts'
+import { completeSupplyDestination } from '../../supply-intake.ts'
+import { prepareTicketProposal, priorTicketProposal } from '../../engine/ticket-proposal.ts'
+import { continuesSupplyOrder } from '../../engine/routing.ts'
+import { templateDestination } from '../../engine/template-destination.ts'
+import type { ModelRecommendation, Recommendation, TicketAnalysis } from '../../domain/dispatch.ts'
+
+type Card = KnowledgeContext['cards'][number]
+const clarification = '\nУточнение: '
+
+export function ticketTurn(
+  text: string,
+  original: string,
+  lastAnswer: string | null,
+  prior: ChatTemplate | null,
+) {
+  // Prefer the actual message boundary. The author can type "Уточнение:" within a message.
+  const appended = lastAnswer === null ? null : clarification + lastAnswer
+  const offset =
+    text === original
+      ? -1
+      : appended && text.endsWith(appended)
+        ? text.length - appended.length
+        : text.lastIndexOf(clarification)
+  const latest = offset < 0 ? text : text.slice(offset + clarification.length)
+  return {
+    text,
+    original,
+    prior,
+    latest,
+    earlier: offset < 0 ? null : text.slice(0, offset),
+    selectedId: prior?.status === 'verified' ? prior.id : null,
+    ownProposal: priorTicketProposal(prior, latest),
+  }
+}
+
+type Turn = ReturnType<typeof ticketTurn>
+
+function continuesOrder(turn: Turn, card: Card) {
+  if (continuesSupplyOrder(turn.latest, card)) return true
+  const acknowledgement =
+    /^(?:а|да|ага|хорошо|ок(?:ей)?|понятно|принято|подтверждаю|можно отправлять|да,? можно отправлять)?[.!?…]*$/iu
+  return (
+    card.id === turn.prior?.id &&
+    acknowledgement.test(turn.latest.trim()) &&
+    !!templateDestination(turn.prior)
+  )
+}
+
+export function continuingCard(turn: Turn, knowledge?: KnowledgeContext) {
+  const card = knowledge?.cards.find((candidate) => candidate.id === turn.selectedId)
+  return card && continuesOrder(turn, card) ? card : undefined
+}
+
+function verifiedForm(turn: Turn, model: ModelRecommendation, knowledge?: KnowledgeContext) {
+  const cards = knowledge?.cards ?? []
+  const promoted = turn.ownProposal && cards.find((card) => card.title === turn.ownProposal?.title)
+  // A pre-snapshot ticket can be answered through REST without ever opening its card.
+  // Reuse the original order only when the latest turn actually supplies fields for it.
+  const legacy = !turn.prior && turn.earlier ? matchingCard(cards, turn.original) : undefined
+  const recovered = legacy && continuesSupplyOrder(turn.latest, legacy) ? legacy : undefined
+  const selected =
+    cards.find((card) => card.id === model.templateId) ??
+    continuingCard(turn, knowledge) ??
+    matchingCard(cards, turn.latest) ??
+    recovered
+  // An old recommendation may point back to a syringe order after the author changed topics.
+  const topicChanged =
+    selected?.id === 'syringes' &&
+    (turn.prior?.id ?? legacy?.id) === selected.id &&
+    !continuesOrder(turn, selected)
+  const published = topicChanged ? undefined : (selected ?? promoted)
+  const cached =
+    !knowledge &&
+    turn.prior?.status === 'verified' &&
+    (turn.prior.id !== 'syringes' || continuesOrder(turn, turn.prior))
+      ? turn.prior
+      : null
+  const form = published ?? cached
+  const previous =
+    promoted && form?.id === promoted.id && turn.ownProposal
+      ? { ...turn.ownProposal, id: promoted.id }
+      : turn.prior
+  return { form, previous, topicChanged }
+}
+
+function validatedRecommendation(
+  model: Recommendation,
+  state: ChatTemplate,
+  question: string,
+  turn: Turn,
+): Recommendation {
+  if (question)
+    return {
+      responder: 'applicant',
+      route: 'Уточнение',
+      source: model.source,
+      reply: question,
+      reason: 'Есть недостающие или недопустимые значения полей заявки.',
+    }
+  const service =
+    (continuesOrder(turn, state) ? templateDestination(state) : null) ??
+    completeSupplyDestination(state)
+  if (service)
+    return {
+      responder: 'service',
+      route: service,
+      source: model.source,
+      reply: 'Заявка на снабжение готова к передаче в службу эксплуатации.',
+      reason:
+        'Характеристики, количество и срок заполнены. Снабжением клиники занимается служба эксплуатации.',
+    }
+  if (model.responder === 'applicant')
+    return {
+      responder: 'dispatcher',
+      route: 'Уточнение',
+      source: model.source,
+      reply: 'Обязательные сведения получены. Назначьте ответственную службу.',
+      reason: 'Поля проверены; осталось определить ответственного.',
+    }
+  return model
+}
+
+/** Checks the model suggestion against what the applicant actually supplied. No I/O. */
+export function assessRecommendation(
+  turn: Turn,
+  model: ModelRecommendation,
+  knowledge?: KnowledgeContext,
+): TicketAnalysis {
+  const { form, previous, topicChanged } = verifiedForm(turn, model, knowledge)
+  // Offline syringe requests without a saved form use the bundled routing rule.
+  const offlineSeed = !knowledge && /шприц/iu.test(turn.original)
+  const proposed =
+    form || turn.ownProposal || offlineSeed || topicChanged
+      ? null
+      : prepareTicketProposal(
+          turn.earlier && !turn.prior ? turn.original : turn.latest,
+          model.proposal,
+        )
+  const local =
+    turn.ownProposal ?? (proposed ? { ...proposed, id: 'proposal:' + proposed.title } : null)
+  const schema = form ?? local
+  const fallback: Recommendation =
+    topicChanged && model.responder === 'service' && model.route === 'Эксплуатация'
+      ? {
+          responder: 'dispatcher',
+          route: 'Уточнение',
+          source: model.source,
+          reply: 'Уточните службу для изменённого обращения.',
+          reason: 'Последняя реплика не соответствует выбранной карточке заказа шприцев.',
+        }
+      : model
+  if (schema && (schema.fieldSpecs?.length || schema.id === 'syringes' || local)) {
+    // Older ledgers contain the earlier answer text but no saved field values.
+    const base =
+      !previous?.answers && turn.earlier
+        ? checkedTurn(schema, turn.earlier, previous).template
+        : previous
+    const checked = checkedTurn(schema, turn.latest, base, model)
+    const state: ChatTemplate = { ...checked.template, status: form ? 'verified' : 'proposed' }
+    return {
+      model,
+      result: validatedRecommendation(fallback, state, checked.question, turn),
+      state,
+      proposed,
+    }
+  }
+  return { model, result: fallback, state: null, proposed }
+}
+
+export function classifierContext(turn: Turn, knowledge?: KnowledgeContext) {
+  const current = continuingCard(turn, knowledge)
+  // Pi may omit its optional template ID if the completed values are already verifiable.
+  const complete =
+    current && templateDestination(checkedTurn(current, turn.latest, turn.prior).template)
+  const template = turn.prior
+    ? {
+        title: turn.prior.title,
+        fields: turn.prior.fields,
+        missingFields: turn.prior.missingFields,
+      }
+    : undefined
+  return {
+    template,
+    options: {
+      template: complete ? undefined : template,
+      knowledge: complete && knowledge ? { ...knowledge, selectedId: null } : knowledge,
+    },
+  }
+}
+
+export function fixtureTemplateId(turn: Turn, knowledge?: KnowledgeContext) {
+  const selected =
+    turn.selectedId === 'syringes' ? continuingCard(turn, knowledge)?.id : turn.selectedId
+  return matchingCard(knowledge?.cards ?? [], turn.latest, selected)?.id
+}

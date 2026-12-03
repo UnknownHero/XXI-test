@@ -1,0 +1,62 @@
+import { z } from 'zod'
+import { listTickets } from '../../infrastructure/sqlite/tickets.ts'
+import { listInbox } from '../../infrastructure/sqlite/inbox.ts'
+import { report } from '../../infrastructure/sqlite/report.ts'
+import { reserveEventId, submitTicketForm } from '../../features/intake/requests.ts'
+import { decide } from '../../features/dispatch/decision.ts'
+import { advance, clarify } from '../../features/tickets/lifecycle.ts'
+import { dispatcherReply } from '../../manual.ts'
+import { serviceReply } from '../../service-reply.ts'
+import { answerDeliveredSupplement } from '../../delivered-supplement.ts'
+import { hydratedTicketDetail } from '../../typed-details.ts'
+import { eventInput, decisionInput, answerInput } from '../../domain/request-contract.ts'
+import { piReady, visibleAvailability } from '../agent-availability.ts'
+import { byId, employeeCommand, identifier, noFields } from '../command-input.ts'
+
+const text = z.string().max(4000)
+const version = z.int().nonnegative()
+const serviceStep = z.enum(['delivered', 'in_progress'])
+
+async function inbox(actorId: string, cursor?: string) {
+  const feed = listInbox(actorId, cursor, 20)
+  const awaitingAgent = (item: (typeof feed.items)[number]) =>
+    item.kind === 'chat' || item.status === 'registered'
+  if (!feed.items.some((i) => awaitingAgent(i) && !i.agentPaused) || (await piReady())) return feed
+  return {
+    ...feed,
+    items: feed.items.map((i) => (awaitingAgent(i) ? { ...i, agentPaused: true } : i)),
+  }
+}
+
+export const requestCommands = {
+  reserveEventId: employeeCommand(noFields, (actor) => reserveEventId(actor.id)),
+  submit: employeeCommand(eventInput, (actor, event) => submitTicketForm(actor.id, event)),
+  inbox: employeeCommand(z.strictObject({ cursor: identifier.optional() }), (actor, p) =>
+    inbox(actor.id, p.cursor),
+  ),
+  list: employeeCommand(noFields, (actor) => listTickets(actor.id)),
+  detail: employeeCommand(byId, async (actor, p) =>
+    visibleAvailability(await hydratedTicketDetail(actor.id, p.id)),
+  ),
+  report: employeeCommand(noFields, (actor) => report(actor.id)),
+  dispatcherReply: employeeCommand(byId.extend({ text, eventId: identifier }), (actor, p) =>
+    dispatcherReply(actor.id, p.id, p.text, p.eventId),
+  ),
+  decide: employeeCommand(decisionInput.safeExtend({ id: identifier }), (actor, p) =>
+    decide(actor.id, p.id, p.route, p.note, p.expectedVersion),
+  ),
+  clarify: employeeCommand(byId.extend(answerInput.shape), (actor, p) =>
+    clarify(actor.id, p.id, p.text, p.expectedVersion),
+  ),
+  supplement: employeeCommand(
+    byId.extend({ key: identifier, revision: version, text }),
+    (actor, p) => answerDeliveredSupplement(actor.id, p.id, p.key, p.revision, p.text),
+  ),
+  serviceReply: employeeCommand(
+    byId.extend({ key: identifier, expectedStatus: serviceStep, text, move: z.boolean() }),
+    (actor, p) => serviceReply(actor.id, p.id, p.key, p.expectedStatus, p.text, p.move),
+  ),
+  advance: employeeCommand(byId.extend({ expectedStatus: serviceStep }), (actor, p) =>
+    advance(actor.id, p.id, p.expectedStatus),
+  ),
+}

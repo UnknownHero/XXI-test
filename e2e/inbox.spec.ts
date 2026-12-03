@@ -2,14 +2,16 @@ import { test, expect } from '@playwright/test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
+import { createInterface } from 'node:readline'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import { claim, execute } from '../src/engine/jobs'
-import { advance, createTicket, reserveEventId, ticketDetail } from '../src/engine/api'
+import { takeOverTicket } from '../src/manual.ts'
+import { advance, createTicket, decide, report, reserveEventId, retryAfterReconciliation, retryDelivery, ticketDetail } from '../src/engine/api'
 import { listInbox } from '../src/engine/inbox'
 import { getDb } from '../src/engine/db'
 import { setSettings } from '../src/engine/telemetry'
@@ -206,7 +208,8 @@ test('Очередь получает публичный ticket_id при пер
   try {
     process.env.QUEUE_URL = 'http://127.0.0.1:' + (queue.address() as AddressInfo).port
     const db = getDb()
-    db.prepare("UPDATE tickets SET status='queued',route='ИТ' WHERE id=?").run(submitted.id)
+    takeOverTicket('dispatcher', submitted.id)
+    decide('dispatcher', submitted.id, 'ИТ')
     await execute(claim()!)
     expect(ticketDetail(actor, submitted.id).phase).toBe('delivery_retry')
     db.prepare('UPDATE tickets SET dueAt=0 WHERE id=?').run(submitted.id)
@@ -217,5 +220,71 @@ test('Очередь получает публичный ticket_id при пер
     if (previousUrl === undefined) delete process.env.QUEUE_URL
     else process.env.QUEUE_URL = previousUrl
     await new Promise<void>((resolve) => queue.close(() => resolve()))
+  }
+})
+
+test('Конфликт HTTP 409 останавливает доставку до индивидуальной сверки диспетчером', async () => {
+  const submitted = createTicket(actor, 'conflict', 'МХЦ', 'Не печатает принтер')
+  const queuePath = join(dir, 'destination.sqlite')
+  const previousUrl = process.env.QUEUE_URL
+  const queue = spawn(process.execPath, ['--import', 'tsx', 'scripts/queue.ts'], {
+    env: { ...process.env, QUEUE_DB_PATH: queuePath, QUEUE_HOST: '127.0.0.1', QUEUE_PORT: '0' },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  let receiver: DatabaseSync | undefined
+  try {
+    let port: string | undefined
+    for await (const line of createInterface({ input: queue.stdout })) {
+      port = /127\.0\.0\.1:(\d+)/.exec(line)?.[1]
+      if (port) break
+    }
+    expect(port).toBeTruthy()
+    process.env.QUEUE_URL = 'http://127.0.0.1:' + port
+    receiver = new DatabaseSync(queuePath)
+    receiver.prepare('INSERT INTO queue_tasks(ticket_id,clinic,text,route,created_at) VALUES (?,?,?,?,?)')
+      .run(submitted.id, submitted.clinic, 'Другая запись', 'ИТ', submitted.createdAt)
+    takeOverTicket('dispatcher', submitted.id)
+    decide('dispatcher', submitted.id, 'ИТ')
+
+    await execute(claim()!)
+    expect(ticketDetail(actor, submitted.id)).toMatchObject({
+      status: 'queued', phase: 'delivery_conflict', attempts: 1, nextAttemptAt: null,
+    })
+    expect(report('dispatcher').find(row => row.clinic === 'МХЦ')?.pending).toBe(1)
+    expect(retryDelivery('dispatcher')).toBe(0)
+    expect(claim()).toBeNull()
+    const otherWorker = await exec(process.execPath, [
+      '--import', 'tsx', '--input-type=module', '-e',
+      "import { claim } from './src/engine/jobs.ts'; process.stdout.write(String(claim() === null))",
+    ], { env: process.env })
+    expect(otherWorker.stdout.trim()).toBe('true')
+    expect(() => retryAfterReconciliation(actor, submitted.id, 1)).toThrow()
+    expect(receiver.prepare('SELECT text FROM queue_tasks').get()?.text).toBe('Другая запись')
+
+    retryAfterReconciliation('dispatcher', submitted.id, 1)
+    await execute(claim()!)
+    expect(ticketDetail(actor, submitted.id)).toMatchObject({ phase: 'delivery_conflict', attempts: 2 })
+    expect(() => retryAfterReconciliation('dispatcher', submitted.id, 1)).toThrow(/Состояние доставки/)
+    expect(claim()).toBeNull()
+
+    // The destination owner reconciles the single existing task using the local receipt.
+    receiver.prepare('UPDATE queue_tasks SET text=? WHERE ticket_id=?').run(submitted.text, submitted.id)
+    retryAfterReconciliation('dispatcher', submitted.id, 2)
+    await execute(claim()!)
+    expect(ticketDetail(actor, submitted.id)).toMatchObject({ status: 'delivered', attempts: 3 })
+    expect(advance('it', submitted.id, 'delivered').status).toBe('in_progress')
+    advance('it', submitted.id, 'in_progress')
+    expect(ticketDetail(actor, submitted.id)).toMatchObject({ status: 'done', number: submitted.number })
+    expect(report('dispatcher').find(row => row.clinic === 'МХЦ')?.pending).toBe(0)
+    expect(receiver.prepare('SELECT count(*) AS n FROM queue_tasks').get()?.n).toBe(1)
+  } finally {
+    receiver?.close()
+    if (previousUrl === undefined) delete process.env.QUEUE_URL
+    else process.env.QUEUE_URL = previousUrl
+    if (queue.exitCode === null && queue.signalCode === null) {
+      const exited = once(queue, 'exit')
+      queue.kill('SIGTERM')
+      await exited
+    }
   }
 })

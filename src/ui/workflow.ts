@@ -24,6 +24,8 @@ export const phaseNames: Record<string, string> = {
   delivery_wait: 'Ждёт доставки',
   delivery_started: 'Идёт доставка',
   delivery_retry: 'Ждёт повторной доставки',
+  delivery_conflict: 'Требуется сверка с очередью',
+  delivery_blocked: 'Доставка приостановлена',
   delivery_retry_requested: 'Запрошена повторная доставка',
   delivered: 'Доставлена',
   service_message: 'Сообщение исполнителя',
@@ -81,7 +83,7 @@ export function nextActor(t: Ticket): string {
     case 'registered':
       return phaseOf(t) === 'agent_unavailable' ? 'Автор заявки или диспетчер' : 'Помощник'
     case 'queued':
-      return 'Сервис доставки'
+      return ['delivery_conflict', 'delivery_blocked'].includes(phaseOf(t)) ? 'Диспетчер' : 'Сервис доставки'
     case 'delivered':
     case 'in_progress':
       return t.route ? 'Служба «' + t.route + '»' : 'Назначенная служба'
@@ -118,6 +120,10 @@ export function nextStep(t: Ticket): string {
       return 'Сервис доставки передаст заявку в очередь назначенной службы.'
     case 'delivery_started':
       return 'Сервис доставки ждёт от очереди подтверждения приёма.'
+    case 'delivery_blocked':
+      return 'Диспетчер проверяет причину отказа и возобновляет доставку этой заявки после исправления.'
+    case 'delivery_conflict':
+      return 'В очереди уже есть задача с этим номером и другим содержимым. Диспетчер сверяет обе записи со службой и возобновляет доставку.'
     case 'delivery_retry_requested':
     case 'delivery_retry':
       return 'Заявка зарегистрирована. ' + service + ' пока не подтвердила получение. Система повторит доставку автоматически.'

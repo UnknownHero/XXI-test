@@ -37,7 +37,8 @@ import {
   type InboxPage,
   type Role,
 } from './shared'
-import { Intake, TicketDetail } from './Tickets'
+import { Intake } from '@/features/intake/ui/IntakeForm'
+import { TicketDetail } from '@/features/tickets/ui/TicketDetail'
 import { DispatcherDraft } from './DispatcherDraft'
 import { Conversation } from './Chats'
 import { Technical } from './Technical'
@@ -288,7 +289,7 @@ function LoggedIn({
   const changed = feed.refresh
   const newChat = () =>
     void chatCreation.run(async () => {
-      const chat = await api<Chat>('newChat')
+      const chat = await api('newChat')
       setQuery('')
       setFilter('')
       setExpanded(true)
@@ -362,7 +363,7 @@ function LoggedIn({
           </Button>
         </div>
         {chatCreation.error && <Alert>{chatCreation.error}</Alert>}
-        <Intake actor={actor} open={goDetail} changed={changed} />
+        <Intake key={actor.id} actor={actor} open={goDetail} changed={changed} />
       </div>
     )
   } else
@@ -661,7 +662,7 @@ export default function Workspace() {
         busy={action.busy}
         login={(id) =>
           void action.run(async () =>
-            setActor(await api<Actor>('login', { accountId: id })),
+            setActor(await api('login', { accountId: id })),
           )
         }
       />

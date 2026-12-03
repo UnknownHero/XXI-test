@@ -6,7 +6,8 @@ umask 077
 root=/opt/xxi
 revision=${1:?missing git revision}
 stage=$(realpath -e -- "${2:?missing release staging directory}")
-[[ $revision =~ ^[0-9a-f]{7,64}$ ]]
+digest=${3:?missing locally built application digest}
+[[ $revision =~ ^[0-9a-f]{7,64}$ && $digest =~ ^[0-9a-f]{64}$ ]]
 [[ -d $stage && ${stage%/*} == "$root/releases" && -f $stage/SHA256SUMS ]]
 cd "$root"
 test -s compose.yaml
@@ -27,7 +28,7 @@ finish() {
       exit "$rc"
     fi
   fi
-  rm -f -- "$stage"/{images.oci.tar.gz,compose.json,normalized.json,SHA256SUMS,apply.sh,previous.yaml,current}
+  rm -f -- "$stage"/{images.oci.tar.gz,compose.json,normalized.json,images.list,SHA256SUMS,apply.sh,previous.yaml,current}
   rmdir "$stage" 2>/dev/null || true
   exit "$rc"
 }
@@ -39,19 +40,18 @@ flock -w 120 8
 
 (cd "$stage" && sha256sum --strict -c SHA256SUMS)
 docker compose --project-directory "$root" -f "$stage/compose.json" config --format json > "$stage/normalized.json"
-jq -e '
-  .name == "xxi" and
-  (.services.web.ports | length) == 1 and
-  (.services.web.ports[0] | .host_ip == "127.0.0.1" and .target == 3000 and
-                            (.published | tostring) == "4173" and .protocol == "tcp") and
-  ([.services[] | .ports[]?] | length) == 1
-' "$stage/normalized.json" >/dev/null
 
 if [[ -f $stage/images.oci.tar.gz ]]; then
   gzip -dc "$stage/images.oci.tar.gz" | ctr -n moby images import --local --platform linux/amd64 --no-unpack -
   rm -- "$stage/images.oci.tar.gz"
 fi
-mapfile -t images < <(jq -r '.services[].image' "$stage/normalized.json" | sort -u)
+# Use Node from the release built locally, not from an unchecked service or the VM's PATH.
+release_json() {
+  docker run --rm -i --pull=never --network=none --read-only --entrypoint node \
+    "xxi-stand/application:$digest" /app/scripts/ops/release-json.ts "$@"
+}
+release_json images < "$stage/normalized.json" > "$stage/images.list"
+mapfile -t images < "$stage/images.list"
 docker image inspect "${images[@]}" >/dev/null
 
 if ! cmp -s "$stage/compose.json" compose.yaml; then
@@ -66,7 +66,7 @@ base=http://127.0.0.1:4173
 curl --noproxy '*' -fsS --retry 8 --retry-all-errors --retry-delay 1 --max-time 6 -o /dev/null "$base/"
 curl --noproxy '*' -fsS --max-time 12 -o /dev/null "$base/openai-device"
 curl --noproxy '*' -fsS --max-time 12 "$base/openai-device/api/status" |
-  jq -er '.state | select(type == "string" and length > 0) | "Pi: " + .'
+  release_json pi-status
 "${compose[@]}" exec -T web node --input-type=module -e '
   for (const key of ["AGENT_URL", "QUEUE_URL", "KNOWLEDGE_URL"]) {
     const url = new URL("/health", process.env[key]);

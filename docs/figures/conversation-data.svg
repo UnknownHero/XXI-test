@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="855" viewBox="0 0 800 855" xml:lang="ru" role="img" aria-labelledby="title desc">
+<title id="title">Что связывает чат, форму и заявку</title><desc id="desc">В журнале клиник сплошные стрелки ведут от внешнего ключа к записи. Номер ссылается на чат, заявку или оба объекта. В чате хранится черновик, после регистрации появляется ссылка на заявку. Сообщения и шаблон принадлежат чату, квитанции формы — заявке. Вызовы агента и незавершённые формы находят по идентификаторам без внешних ключей. Публикации каталога хранятся отдельно.</desc>
+<style>
+text {font-family:Arial,'Liberation Sans',sans-serif;fill:#192e40}
+.title {font-size:32px;font-weight:700}.head {font-size:21px;font-weight:700}.note {font-size:17px;fill:#3f5363}.k {font-size:15px;font-weight:700;letter-spacing:1.3px;fill:#406478}.code {font:16px Menlo,Consolas,monospace;fill:#365367}
+</style><defs><marker id="arrow" viewBox="0 0 8 8" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 8 4 0 8z" fill="#536e7e"/></marker></defs>
+<rect x="1" y="1" width="798" height="853" rx="18" fill="#fcfdfd" stroke="#bdcdd5"/>
+<text x="30" y="35" class="k">ХРАНЕНИЕ  /  ДИАЛОГИ И ФОРМЫ</text>
+<text x="30" y="77" class="title">Что связывает чат, форму и заявку</text>
+<rect x="20" y="101" width="760" height="591" rx="12" fill="#f1f5f8" stroke="#bdcdd5"/>
+<text x="38" y="131" class="head">Журнал клиник</text>
+<text x="598" y="131" class="code">requests.sqlite</text>
+<text x="38" y="161" class="note">Стрелка: внешний ключ (FK) указывает на запись в другой таблице.</text>
+<rect x="185" y="180" width="430" height="68" rx="12" fill="#ffffff" stroke="#bdcdd5"/>
+<text x="201" y="207" class="code">inbox_entries</text>
+<text x="201" y="233" class="note">Номер для чата, заявки или для обоих</text>
+<path d="M240 249v45" fill="none" stroke="#536e7e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="251" y="277" class="code">chat_id</text>
+<path d="M561 249v45" fill="none" stroke="#536e7e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="572" y="277" class="code">ticket_id</text>
+<rect x="38" y="300" width="284" height="97" rx="12" fill="#ffffff" stroke="#bdcdd5"/>
+<text x="54" y="328" class="head">Чат и черновик</text>
+<text x="54" y="353" class="code">chats</text>
+<text x="54" y="378" class="note">draft: текст до регистрации</text>
+<rect x="479" y="300" width="283" height="97" rx="12" fill="#28475e" stroke="#28475e"/>
+<text x="495" y="328" class="head" style="fill:white">Заявка</text>
+<text x="495" y="353" class="code" style="fill:#d7e9f4">tickets</text>
+<text x="495" y="378" class="note" style="fill:white">fieldState: поля в JSON</text>
+<path d="M324 350h150" fill="none" stroke="#536e7e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="354" y="338" class="code">ticket_id</text>
+<text x="364" y="378" class="note">0 или 1</text>
+<path d="M104 452V424H104V401" fill="none" stroke="#536e7e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="114" y="448" class="code">chat_id</text>
+<rect x="38" y="454" width="224" height="68" rx="12" fill="#ffffff" stroke="#bdcdd5"/>
+<text x="50" y="482" class="code">chat_messages</text>
+<text x="50" y="508" class="note">Реплики по порядку</text>
+<path d="M344 452V424H274V401" fill="none" stroke="#536e7e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="354" y="448" class="code">chat_id</text>
+<rect x="278" y="454" width="224" height="68" rx="12" fill="#ffffff" stroke="#bdcdd5"/>
+<text x="290" y="482" class="code">chat_knowledge</text>
+<text x="290" y="508" class="note">template: JSON</text>
+<path d="M584 452V424H584V401" fill="none" stroke="#536e7e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="594" y="448" class="code">ticket_id</text>
+<rect x="518" y="454" width="244" height="68" rx="12" fill="#ffffff" stroke="#bdcdd5"/>
+<text x="530" y="482" class="code">manual_form_receipts</text>
+<text x="530" y="508" class="note">Квитанции формы</text>
+<path d="M38 546h724" fill="none" stroke="#bdcdd5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="38" y="574" class="head">Связи по значениям, без внешнего ключа</text>
+<text x="38" y="605" class="code">agent_calls</text>
+<text x="276" y="605" class="note">ticketId или chatId указывает на контекст вызова.</text>
+<text x="38" y="637" class="code">manual_form_partial</text>
+<text x="276" y="637" class="note">kind и target выбирают чат или заявку;</text>
+<text x="276" y="663" class="note">body хранит незавершённые ответы в JSON.</text>
+<rect x="20" y="708" width="760" height="125" rx="12" fill="#eaf6f3" stroke="#9ac2ba"/>
+<text x="38" y="738" class="k" style="fill:#14645d">ОТДЕЛЬНОЕ ХРАНИЛИЩЕ  /  MARKDOWN</text>
+<text x="38" y="769" class="head">Каталог публикует версии карточек с типами полей</text>
+<text x="38" y="798" class="note">В чате хранится выбранная схема с идентификатором карточки каталога,</text>
+<text x="38" y="820" class="note">а не внешний ключ: публикации не лежат в таблицах журнала.</text>
+</svg>

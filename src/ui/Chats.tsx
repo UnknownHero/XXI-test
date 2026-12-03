@@ -99,7 +99,7 @@ export function Conversation({
     void op.run(async () => {
       setSending(true)
       try {
-        const next = await api<Chat>('say', { id, text: body, messageId: key })
+        const next = await api('say', { id, text: body, messageId: key })
         setChat(next)
         if (submitted.current?.form) setFormRevision((old) => old + 1)
         if (submitted.current) setText('')
@@ -128,16 +128,17 @@ export function Conversation({
   const formAvailable = !!chat && !chat.closed && !chat.draft && !sending && (!chat.pending || unavailable)
   const handOver = () =>
     void manual.run(async () => {
-      const ticket = await api<Detail>('manual', { chatId: id })
+      const ticket = await api('manual', { chatId: id })
       changed()
       open(ticket.id)
     })
   const confirm = () =>
     void op.run(async () => {
       try {
-        const result = await api<Chat>('confirmChat', {
+        if (!chat?.draftVersion) return
+        const result = await api('confirmChat', {
           id,
-          draftVersion: chat?.draftVersion,
+          draftVersion: chat.draftVersion,
         })
         setChat(result)
         if (result.ticketId) open(result.ticketId)

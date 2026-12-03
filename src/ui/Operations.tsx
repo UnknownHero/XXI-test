@@ -82,18 +82,8 @@ export function QueueDesk({
     })
   const retry = () =>
     void op.run(async () => {
-      const result = await api<unknown>('retry')
-      const count =
-        typeof result === 'number'
-          ? result
-          : typeof result === 'object' && result !== null && 'count' in result
-            ? Number(result.count)
-            : undefined
-      setNote(
-        count === undefined
-          ? 'Запрошена повторная доставка.'
-          : 'Назначено повторных попыток: ' + count,
-      )
+      const count = await api('retry')
+      setNote('Назначено повторных попыток: ' + count)
       res.refresh()
       changed()
     })
@@ -145,7 +135,7 @@ export function QueueDesk({
               Повторить доставку сейчас
             </Button>
             <span>
-              Действует для всех ожидающих задач. Автоматические попытки продолжаются в фоне.
+              Ускоряет повтор после временного сбоя. При конфликте номера откройте заявку и сверьте её с задачей в очереди.
             </span>
           </div>
           {note && (

@@ -89,7 +89,7 @@ function Fields({
   const sendDispatcher = () => {
     if (!data || !complete) return
     void op.run(async () => {
-      const result = await api<Detail>('manualFormSubmit', {
+      const result = await api('manualFormSubmit', {
         kind,
         id,
         payload: {

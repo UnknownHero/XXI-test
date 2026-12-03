@@ -12,7 +12,8 @@ RUN ./node_modules/.bin/vite build --config vite.admin.config.ts
 FROM dependencies AS application
 COPY src/ src/
 COPY scripts/ scripts/
-COPY tsconfig.json vite.config.ts report.sql ./
+COPY fixtures/ fixtures/
+COPY tsconfig.json vite.config.ts report.sql .prettierrc.json ./
 RUN npm run build && mkdir -p /data && chown node:node /data
 USER node
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
@@ -23,6 +24,7 @@ FROM node:24.16.0-bookworm-slim AS knowledge
 WORKDIR /app
 COPY knowledge/ knowledge/
 COPY src/field-schema.ts src/field-schema.ts
+COPY src/domain/knowledge.ts src/domain/knowledge.ts
 ENV KNOWLEDGE_DIR=/data/knowledge KNOWLEDGE_PORT=4191
 EXPOSE 4191
 CMD ["node", "knowledge/entrypoint.mjs"]
@@ -33,10 +35,12 @@ COPY --from=application /app /app
 COPY --from=admin-ui /app/admin-ui/dist /app/admin-ui/dist
 COPY agent/admin-http.mjs agent/
 COPY knowledge/ knowledge/
+COPY tests/ tests/
 COPY e2e/ e2e/
 COPY fixtures/ fixtures/
 COPY playwright.config.ts ./
-CMD ["npm", "run", "test:e2e"]
+# Both HTTP builds are already present, including the device-login page used by Playwright.
+CMD ["sh", "-c", "npm run check && npm run test:built"]
 
 FROM node:24.16.0-bookworm-slim AS agent
 WORKDIR /opt/pi-service

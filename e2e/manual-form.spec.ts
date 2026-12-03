@@ -30,7 +30,7 @@ test('Автор меняет способ ввода, сохраняет наб
   await expect(page.locator('nav [data-number="' + number + '"]')).toHaveCount(1)
   const thread = page.getByRole('log', { name: 'Переписка по заявке' })
   await expect(thread.getByText(/Количество — 40/)).toHaveCount(1)
-  await expect(thread.getByText('Вы · автор', { exact: true })).toBeVisible()
+  await expect(thread.getByText(/Автор заявки · Олег[^→]*Вы → Диспетчер/u)).toBeVisible()
   await expect(thread).toContainText('Для перевязочной')
 })
 

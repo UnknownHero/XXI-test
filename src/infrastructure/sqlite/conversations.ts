@@ -6,7 +6,7 @@ import { getDb, transaction, displayNumber, nextInboxSequence } from './ledger.t
 import { readSnapshot } from './connection.ts'
 import { settings } from '../../engine/telemetry.ts'
 import type { ChatTemplate } from '../../domain/knowledge.ts'
-import type { Source, Message, Chat } from '../../domain/conversation.ts'
+import type { Source, Message, MessageRecipient, Chat } from '../../domain/conversation.ts'
 
 export function administrator(actorId: string) {
   const actor = requireActor(actorId)
@@ -23,11 +23,14 @@ export function append(
   eventKey: string | null = null,
   source: Source = 'system',
   model?: string,
+  recipient: MessageRecipient | null = null,
 ) {
   const db = getDb()
   const row = db
-    .prepare('INSERT INTO chat_messages(chat_id, role, text, event_key) VALUES (?, ?, ?, ?)')
-    .run(id, role, text, eventKey)
+    .prepare(
+      'INSERT INTO chat_messages(chat_id, role, text, event_key, recipient) VALUES (?, ?, ?, ?, ?)',
+    )
+    .run(id, role, text, eventKey, recipient)
   if (role === 'assistant') {
     db.prepare('INSERT INTO chat_message_sources(seq,source,model) VALUES (?,?,?)').run(
       row.lastInsertRowid,
@@ -75,6 +78,7 @@ export function readChat(actor: ReturnType<typeof administrator>, id: string): C
     : null
   return {
     id: String(row.id),
+    author: String(row.owner),
     agentPaused: !settings().agentEnabled,
     number,
     clinic: String(row.clinic),
@@ -121,6 +125,10 @@ export function newChat(actorId: string): Chat {
       id,
       'assistant',
       `Помогу оформить заявку для клиники «${actor.clinic}». Что случилось и где именно? Опишите своими словами, без данных пациентов.`,
+      null,
+      'system',
+      undefined,
+      'applicant',
     )
     return readChat(actor, id)
   })

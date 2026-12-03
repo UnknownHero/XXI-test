@@ -1,9 +1,22 @@
 import type { ChatTemplate, KnowledgeInput, FieldObservations } from './knowledge.ts'
 
+import { services } from './ticket.ts'
+
+export const messageRecipients = [
+  'agent',
+  'dispatcher',
+  'applicant',
+  'thread',
+  'system',
+  ...services,
+] as const
+export type MessageRecipient = (typeof messageRecipients)[number]
+
 export type Source = 'agent' | 'fixture' | 'system'
 export type Message = {
   role: 'user' | 'assistant'
   text: string
+  recipient?: MessageRecipient | null
   messageId?: string
   source?: Source
   model?: string
@@ -19,6 +32,7 @@ type Pending = {
   error: string | null
 }
 export type Chat = {
+  author?: string
   agentPaused: boolean
   number: string
   clinic: string

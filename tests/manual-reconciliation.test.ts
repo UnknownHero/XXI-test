@@ -30,6 +30,7 @@ test('handoff reconciles an uncertain say by its opaque key in either commit ord
         templateId: null,
         templateVersion: null,
         answers: {},
+        requestedService: 'ИТ',
         text,
         previousMessageId,
       },
@@ -37,7 +38,7 @@ test('handoff reconciles an uncertain say by its opaque key in either commit ord
   const messages = (id: string) =>
     getChat(actor, id)
       .messages.filter((m) => m.role === 'user')
-      .map((m) => [m.messageId, m.text])
+      .map((m) => [m.messageId, m.text, m.recipient])
 
   const first = newChat(actor).id
   for (const invalid of ['', '   ', 'x'.repeat(257), '\0'])
@@ -47,7 +48,7 @@ test('handoff reconciles an uncertain say by its opaque key in either commit ord
   await assert.rejects(submit(first, key, 'Другой текст'), { status: 409 })
   assert.equal(getChat(actor, first).pending?.messageId, key)
   const ticket = await submit(first, key, body + ' ')
-  assert.deepEqual(messages(first), [[key, body]])
+  assert.deepEqual(messages(first), [[key, body, 'agent']])
   assert.equal(getChat(actor, first).pending, null)
   assert.deepEqual(await submit(first, key), ticket)
   await assert.rejects(submit(first, key.trim()), { status: 409 })
@@ -59,9 +60,14 @@ test('handoff reconciles an uncertain say by its opaque key in either commit ord
   const late = await say(actor, second, body, key)
   assert.equal(late.ticketId, handoff.id)
   assert.deepEqual(messages(second), [
-    ['earlier', body],
-    [key, body],
+    ['earlier', body, 'agent'],
+    [key, body, 'dispatcher'],
   ])
+  assert.equal(late.author, actor)
+  assert.deepEqual(handoff.chatMessages, late.messages)
+  assert.ok(
+    late.messages.filter((m) => m.role === 'assistant').every((m) => m.recipient === 'applicant'),
+  )
   assert.ok(late.messages.filter((m) => m.role === 'assistant').every((m) => !('messageId' in m)))
   await assert.rejects(say(actor, second, 'Изменено', key), { status: 409 })
   assert.deepEqual(await submit(second, key), handoff)

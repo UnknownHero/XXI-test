@@ -53,7 +53,7 @@ test('Администратор заполняет форму шприцев и
   await expect(recipient).toHaveValue('agent')
   await form.getByRole('textbox', { name: 'Описание или дополнение' }).fill('Нужны шприцы')
   await send.click()
-  await expect(page.getByRole('log').getByText('Имитатор ИИ', { exact: true })).toHaveCount(1)
+  await expect(page.getByRole('log').getByText(/ИИ-помощник · Имитатор ИИ → Автор заявки/u)).toHaveCount(1)
   await template.selectOption({ label: 'Заказ шприцев' })
   await form.getByLabel('К какой дате нужны').fill('2026-12-11')
   await form.getByLabel('Вид шприцев').fill('Стерильные трёхкомпонентные, 5 мл')
@@ -67,7 +67,7 @@ test('Администратор заполняет форму шприцев и
   await recipient.selectOption('dispatcher')
   await form.getByRole('button', { name: 'Передать диспетчеру' }).click()
   await expect(page.locator('[data-history-phase="manual_review"]')).toBeVisible()
-  await expect(page.getByRole('main')).toContainText('Количество — 120')
+  await expect(page.getByRole('log')).toContainText('Количество — 120')
   await expect(register).toHaveCount(0)
 })
 

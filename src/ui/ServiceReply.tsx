@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { Alert, api, uid, useOperation, type Detail } from './shared'
+import { Alert, api, uid, useOperation, type Actor, type Detail } from './shared'
 
 export function ServiceReply({
   ticket,
+  actor,
   onDone,
 }: {
   ticket: Detail
+  actor: Actor
   onDone: (data: Detail) => void
 }) {
   const [text, setText] = useState('')
@@ -20,8 +22,9 @@ export function ServiceReply({
   const blocked = op.busy || stale || (!move && !text.trim())
   return (
     <form
-      className="wb-panel wb-form"
-      aria-label="Ответ назначенной службы"
+      className="wb-panel wb-form tk-compose reply-card"
+      data-composer-for={ticket.number}
+      aria-label={`Ответ в диалоге ${ticket.number}`}
       onSubmit={(e) => {
         e.preventDefault()
         if (blocked) return
@@ -45,6 +48,18 @@ export function ServiceReply({
         })
       }}
     >
+      <header>
+        <h3>Ответ в диалоге {ticket.number}</h3>
+        <p className="reply-from">
+          От: <strong>{actor.name}</strong> · {actor.department}
+        </p>
+      </header>
+      <label className="wb-field">
+        Кому
+        <select className="wb-select" aria-label="Кому" disabled>
+          <option value="message">Все участники</option>
+        </select>
+      </label>
       <label className="wb-field">
         Действие
         <select
@@ -67,6 +82,13 @@ export function ServiceReply({
           <option value={ticket.status}>{next}</option>
         </select>
       </label>
+      <p>
+        {stale
+          ? 'Состояние заявки изменилось. Выберите действие заново.'
+          : move
+            ? `Этап заявки изменится: ${next.toLowerCase()}.`
+            : 'Сообщение увидят все участники. Этап не изменится.'}
+      </p>
       <label className="wb-field">
         {move ? 'Комментарий к выполнению' : 'Сообщение службы'}
         <Textarea

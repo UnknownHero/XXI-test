@@ -3,13 +3,19 @@ import { listTickets } from '../../infrastructure/sqlite/tickets.ts'
 import { listInbox } from '../../infrastructure/sqlite/inbox.ts'
 import { report } from '../../infrastructure/sqlite/report.ts'
 import { reserveEventId, submitTicketForm } from '../../features/intake/requests.ts'
+import { delegateToAgent } from '../../features/dispatch/delegate-to-agent.ts'
 import { decide } from '../../features/dispatch/decision.ts'
 import { advance, clarify } from '../../features/tickets/lifecycle.ts'
 import { dispatcherReply } from '../../manual.ts'
 import { serviceReply } from '../../service-reply.ts'
 import { answerDeliveredSupplement } from '../../delivered-supplement.ts'
 import { hydratedTicketDetail } from '../../typed-details.ts'
-import { eventInput, decisionInput, answerInput } from '../../domain/request-contract.ts'
+import {
+  eventInput,
+  decisionInput,
+  answerInput,
+  storableText,
+} from '../../domain/request-contract.ts'
 import { piReady, visibleAvailability } from '../agent-availability.ts'
 import { byId, employeeCommand, identifier, noFields } from '../command-input.ts'
 
@@ -45,8 +51,22 @@ export const requestCommands = {
   decide: employeeCommand(decisionInput.safeExtend({ id: identifier }), (actor, p) =>
     decide(actor.id, p.id, p.route, p.note, p.expectedVersion),
   ),
-  clarify: employeeCommand(byId.extend(answerInput.shape), (actor, p) =>
-    clarify(actor.id, p.id, p.text, p.expectedVersion),
+  delegateToAgent: employeeCommand(
+    byId.extend({
+      text: storableText(4000)
+        .refine(
+          (s) =>
+            !/[\u0001-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(s),
+        )
+        .transform((s) => s.trim()),
+      eventId: identifier,
+      expectedVersion: version,
+    }),
+    (actor, p) => delegateToAgent(actor.id, p.id, p.text, p.eventId, p.expectedVersion),
+  ),
+  clarify: employeeCommand(
+    byId.extend({ ...answerInput.shape, recipient: z.literal('agent').optional() }),
+    (actor, p) => clarify(actor.id, p.id, p.text, p.expectedVersion, p.recipient),
   ),
   supplement: employeeCommand(
     byId.extend({ key: identifier, revision: version, text }),

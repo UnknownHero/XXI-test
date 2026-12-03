@@ -7,7 +7,7 @@ import { routes } from '../../domain/ticket.ts'
 import type { DispatchDecision } from '../../domain/dispatch.ts'
 
 type DecisionMaker =
-  { kind: 'agent'; name: string } | { kind: 'dispatcher'; id: string; name: string }
+  { kind: 'agent'; name: string; reply: string } | { kind: 'dispatcher'; id: string; name: string }
 
 /** The caller owns the transaction containing the recommendation or a dispatcher's decision. */
 export function applyDispatchDecision(
@@ -16,18 +16,23 @@ export function applyDispatchDecision(
   maker: DecisionMaker,
   expectedVersion?: number,
 ) {
-  const updated = dispatch.recordDecision(
-    id,
-    decision,
-    maker.kind === 'agent' ? 'auto' : maker.id,
-    expectedVersion,
-  )
+  const senderId = maker.kind === 'agent' ? 'auto' : maker.id
+  const updated = dispatch.recordDecision(id, decision, senderId, expectedVersion)
   if (decision.kind === 'deliver') {
     const sender =
       maker.kind === 'agent'
         ? 'Автодиспетчер назначил службу'
         : maker.name + ' подтвердил(а) маршрут'
-    remember(id, 'route_confirmed', sender + ' «' + decision.service + '». ' + decision.note)
+    // This is a message in the assigned service's ticket thread, not a delivery receipt.
+    const comment = maker.kind === 'agent' ? maker.reply : decision.note
+    remember(
+      id,
+      'route_confirmed',
+      sender + ' «' + decision.service + '».' + (maker.kind === 'dispatcher' && comment ? ' ' + comment : ''),
+      null,
+      null,
+      { speaker: maker.kind, senderId, recipient: decision.service, text: comment || null },
+    )
     remember(
       id,
       'delivery_wait',
@@ -46,6 +51,8 @@ export function applyDispatchDecision(
     null,
     {
       speaker: maker.kind,
+      senderId,
+      recipient: 'applicant',
       text: decision.question,
     },
   )

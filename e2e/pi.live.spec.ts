@@ -21,7 +21,7 @@ test('Подписка ChatGPT · реальный диалог Pi, уточне
   await page.getByRole('button', { name: /Анна.*МХЦ/ }).click()
   await button('Начать диалог').click()
   const transcript = page.getByRole('log')
-  const replies = transcript.getByText(/^Pi.*gpt-6-luna/i)
+  const replies = transcript.getByText(/^ИИ-помощник[^→]*gpt-6-luna[^→]*→\s*Автор заявки/iu)
   const confirm = form.getByRole('button', { name: 'Зарегистрировать заявку', exact: true })
   async function sendTurn(text: string) {
     const next = await replies.count()

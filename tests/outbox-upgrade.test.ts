@@ -19,9 +19,27 @@ test('v3 → текущая: прежние ключи, ожидающее по�
   insert.run('old-uuid', 'external-01', 'Принтер уже заменили', 'done')
   insert.run('pending-uuid', 'external-02', 'Принтер горит красным', 'queued')
   db.exec("INSERT INTO inbox_entries(seq,ticket_id) VALUES(51,'old-uuid'),(52,'pending-uuid')")
+  db.exec(`
+    INSERT INTO chats(id,owner,clinic,title,ticket_id) VALUES('chat','admin_mhc','МХЦ','Принтер','old-uuid');
+    INSERT INTO chat_messages(chat_id,role,text,event_key) VALUES('chat','user','Ответ','sent');
+    INSERT INTO ticket_history(ticketId,at,status,note,speaker,text,messageKey)
+      VALUES('old-uuid','old','author_replied','Ответ автора','applicant','Ответ','reply');
+  `)
   for (let i = 0; i < 2; i++) {
     migrate(db)
     assert.equal(db.prepare('PRAGMA user_version').get()?.user_version, schemaVersion)
+    assert.deepEqual(
+      { ...db.prepare('SELECT recipient,event_key FROM chat_messages').get() },
+      { recipient: null, event_key: 'sent' },
+    )
+    assert.deepEqual(
+      {
+        ...db
+          .prepare('SELECT speaker,text,senderId,recipient,messageKey FROM ticket_history')
+          .get(),
+      },
+      { speaker: 'applicant', text: 'Ответ', senderId: null, recipient: null, messageKey: 'reply' },
+    )
     const rows = db
       .prepare(
         'SELECT ticket_id,text,acknowledged,acknowledged_at FROM delivery_outbox ORDER BY ticket_id',

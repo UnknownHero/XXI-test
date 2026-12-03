@@ -128,6 +128,7 @@ export async function classify(
     template?: SubmittedTemplate
     knowledge?: KnowledgeContext
     lastQuestion?: string
+    dispatcherInstruction?: string
   } = {},
 ) {
   return ask('route', { text, ...options }, context, undefined, (value) => {

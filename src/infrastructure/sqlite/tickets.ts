@@ -65,7 +65,7 @@ export function ticketDetail(
     const history = db
       .prepare(
         `
-      SELECT at, status, note, attempt, nextAttemptAt, speaker, text
+      SELECT at, status, note, attempt, nextAttemptAt, speaker, text, recipient, senderId
       FROM ticket_history WHERE ticketId = ? ORDER BY sequence
     `,
       )
@@ -83,7 +83,7 @@ export function ticketDetail(
 export function transcript(chatId: string, ticketId: string | null, number: string): ChatMessage[] {
   const rows = getDb()
     .prepare(
-      `SELECT m.role,m.text,m.at,m.event_key,s.source,s.model FROM chat_messages m
+      `SELECT m.role,m.text,m.at,m.event_key,m.recipient,s.source,s.model FROM chat_messages m
     LEFT JOIN chat_message_sources s ON s.seq=m.seq WHERE m.chat_id=? ORDER BY m.seq`,
     )
     .all(chatId)
@@ -94,6 +94,7 @@ export function transcript(chatId: string, ticketId: string | null, number: stri
     if (row.role === 'user')
       return {
         role: 'user',
+        recipient: row.recipient,
         text,
         at,
         ...(row.event_key !== null ? { messageId: row.event_key } : {}),
@@ -108,6 +109,7 @@ export function transcript(chatId: string, ticketId: string | null, number: stri
     }
     return {
       role: 'assistant',
+      recipient: row.recipient,
       text,
       at,
       source,

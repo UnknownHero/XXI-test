@@ -41,6 +41,8 @@ import { Intake } from '@/features/intake/ui/IntakeForm'
 import { TicketDetail } from '@/features/tickets/ui/TicketDetail'
 import { DispatcherDraft } from './DispatcherDraft'
 import { Conversation } from './Chats'
+import { Participants } from './Participants'
+import './addressed-dialog.css'
 import { Technical } from './Technical'
 import { inboxPhase, phaseNames } from './workflow'
 import { Knowledge } from './Knowledge'
@@ -339,6 +341,7 @@ function LoggedIn({
     view = actor.role === 'dispatcher' ? <DispatcherDraft key={selected.id} id={selected.id} open={goDetail} changed={changed} /> : (
       <Conversation
         key={selected.id}
+        actor={actor}
         id={selected.id}
         agent={agent}
         open={goDetail}
@@ -668,15 +671,17 @@ export default function Workspace() {
       />
     )
   return (
-    <LoggedIn
-      key={actor.id}
-      actor={actor}
-      accounts={boot.data?.accounts || []}
-      agent={boot.data?.agent}
-      onLogout={async () => {
-        await api('logout')
-        setActor(null)
-      }}
-    />
+    <Participants.Provider value={boot.data?.accounts ?? []}>
+      <LoggedIn
+        key={actor.id}
+        actor={actor}
+        accounts={boot.data?.accounts || []}
+        agent={boot.data?.agent}
+        onLogout={async () => {
+          await api('logout')
+          setActor(null)
+        }}
+      />
+    </Participants.Provider>
   )
 }

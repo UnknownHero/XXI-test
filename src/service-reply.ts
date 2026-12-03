@@ -38,7 +38,7 @@ export function serviceReply(
     if (ticket.status !== expectedStatus)
       throw new EngineError(409, 'Этап заявки изменился. Обновите переписку.')
     if (body) {
-      serviceReplies.addMessage(id, actor.name + ' · ' + actor.department, body)
+      serviceReplies.addMessage(id, actor.id, actor.name + ' · ' + actor.department, body)
     }
     if (move) advance(actorId, id, expectedStatus)
     serviceReplies.record(id, actorId, key, signature)

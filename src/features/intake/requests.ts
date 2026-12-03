@@ -29,7 +29,18 @@ type NewTicket = {
 /** Caller holds the transaction until ticket, registry, history and checkpoint are durable. */
 function persistTicket({ event, authorId, registrar, slot }: NewTicket): Registration {
   const { id, number } = registrations.add(event, authorId, slot)
-  remember(id, 'registered', registrar + ' зарегистрировал(а) обращение.')
+  // A direct form is addressed to registration, not to the service assigned later.
+  // A chat registration is a receipt for its transcript/draft, not another authored turn.
+  remember(
+    id,
+    'registered',
+    registrar + ' зарегистрировал(а) обращение.',
+    null,
+    null,
+    slot
+      ? undefined
+      : { speaker: 'applicant', senderId: authorId, recipient: 'system', text: event.text },
+  )
   awaitAnalysis(id, 'analysis_wait', 'Заявка ожидает свободного обработчика для разбора.')
   return { id, number, duplicate: false }
 }

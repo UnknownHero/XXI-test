@@ -258,6 +258,8 @@ export async function submitManualForm(actorId: string, target: FormTarget, valu
       remember(target.id, 'author_replied', 'Автор дополнил заявку вручную.', null, null, {
         speaker: 'applicant',
         text: body,
+        recipient: 'dispatcher',
+        senderId: actorId,
       })
       ticket = takeOverTicket(actorId, target.id)
     }

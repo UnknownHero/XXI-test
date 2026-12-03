@@ -13,9 +13,12 @@ import {
 } from './template-policy.ts'
 
 function readTurn(job: Job) {
-  const { originalText, template, question, answer } = dispatch.readContext(job.id)
+  const { originalText, template, question, answer, dispatcherInstruction } = dispatch.readContext(
+    job.id,
+  )
   return {
     turn: ticketTurn(job.text, originalText, answer, template),
+    dispatcherInstruction,
     lastQuestion: question ?? undefined,
   }
 }
@@ -48,15 +51,23 @@ async function loadKnowledge(
 
 export async function analyzeTicket(job: Job): Promise<TicketAnalysis> {
   if (fixture) await sleep(modelDelay)
-  const { turn, lastQuestion } = readTurn(job)
+  const { turn, lastQuestion, dispatcherInstruction } = readTurn(job)
   const knowledge = await loadKnowledge(turn)
   const { template, options } = classifierContext(turn, knowledge)
   const model: ModelRecommendation = fixture
     ? {
-        ...suggest(job.text, template, knowledge?.cards),
+        ...suggest(
+          dispatcherInstruction ? job.text + '\nДиспетчер: ' + dispatcherInstruction : job.text,
+          template,
+          knowledge?.cards,
+        ),
         templateId: fixtureTemplateId(turn, knowledge),
         source: 'Локальный имитатор',
       }
-    : await classify(job.text, { ticketId: job.id }, { ...options, lastQuestion })
+    : await classify(
+        job.text,
+        { ticketId: job.id },
+        { ...options, lastQuestion, dispatcherInstruction },
+      )
   return assessRecommendation(turn, model, knowledge)
 }

@@ -5,15 +5,17 @@ import { transaction } from './engine/db'
 import type { ChatTemplate, KnowledgeContext } from './knowledge-client'
 import { checkedTurn, type FieldObservations } from './typed-turn'
 
-function message(id: string, author: boolean, text: string, at: string) {
+function message(id: string, authorId: string | null, text: string, at: string) {
   supplements.message(
     id,
     at,
-    author ? 'author_replied' : 'question_sent',
-    author
+    authorId ? 'author_replied' : 'question_sent',
+    authorId
       ? 'Автор дополнил доставленную заявку.'
       : 'Помощник запросил сведения по доставленной заявке.',
-    author ? 'applicant' : 'agent',
+    authorId ? 'applicant' : 'agent',
+    authorId ?? 'auto',
+    authorId ? 'thread' : 'applicant',
     text,
   )
 }
@@ -38,7 +40,7 @@ export function beginDeliveredSupplement(id: string, template: ChatTemplate) {
     if (!result.question) return ticketDetail(author, id)
     const at = new Date().toISOString()
     supplements.open(id, result.question, result.template, at)
-    message(id, false, result.question, at)
+    message(id, null, result.question, at)
     return ticketDetail(author, id)
   })
 }
@@ -125,8 +127,8 @@ export async function answerDeliveredSupplement(
       { question: result.question || null, template: result.template, text: body },
       at,
     )
-    message(id, true, text, at)
-    if (result.question) message(id, false, result.question, at)
+    message(id, actorId, text, at)
+    if (result.question) message(id, null, result.question, at)
     return ticketDetail(actorId, id)
   })
 }

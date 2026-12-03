@@ -20,12 +20,24 @@ export function applyRecommendation(job: Job, analysis: TicketAnalysis) {
         result.route +
         '». '
       : result.source + ' предложил маршрут «' + result.route + '». '
-    remember(job.id, 'recommendation_ready', note + result.reply, job.analysisNumber)
-
     const auto = settings().autoDispatch
     const step = nextStep(result, auto)
+    remember(
+      job.id,
+      'recommendation_ready',
+      note + (step.kind === 'deliver' ? result.reason : result.reply),
+      job.analysisNumber,
+      null,
+      step.kind === 'review' && !auto
+        ? { speaker: 'agent', senderId: 'auto', recipient: 'dispatcher', text: result.reply }
+        : undefined,
+    )
     if (step.kind !== 'review') {
-      applyDispatchDecision(job.id, step, { kind: 'agent', name: result.source })
+      applyDispatchDecision(job.id, step, {
+        kind: 'agent',
+        name: result.source,
+        reply: result.reply,
+      })
       return
     }
     if (step.subject === 'question') {
@@ -45,7 +57,14 @@ export function applyRecommendation(job: Job, analysis: TicketAnalysis) {
       reason + result.reason,
       null,
       null,
-      auto ? { speaker: 'agent', text: 'Передаю заявку диспетчеру. ' + result.reason } : undefined,
+      auto
+        ? {
+            speaker: 'agent',
+            senderId: 'auto',
+            recipient: 'dispatcher',
+            text: result.reply,
+          }
+        : undefined,
     )
   })
 }

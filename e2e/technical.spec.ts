@@ -46,7 +46,7 @@ test('Диспетчер приостанавливает разбор, меня
   await button('Новая заявка').click()
   await button('Начать диалог').click()
   await expect(unavailableBadge).toHaveText('Агент недоступен')
-  const chat = page.locator('.wb-thread').getByRole('form', { name: 'Сообщение автора' })
+  const chat = page.locator('.wb-thread ~ form.reply-card[data-composer-for][aria-label="Сообщение автора"]')
   const recipient = chat.getByRole('combobox', { name: 'Кому', exact: true })
   await recipient.selectOption('dispatcher')
   const handover = chat.getByRole('button', { name: 'Передать диспетчеру', exact: true })

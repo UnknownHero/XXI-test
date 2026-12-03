@@ -63,7 +63,10 @@ test('Недостающие факты уточняются у автора, з
     phase: 'delivery_wait',
     currentQuestion: null,
   })
-  expect(routed.history.filter((h) => h.speaker === 'applicant').map((h) => h.text)).toEqual([text])
+  expect(routed.history.filter((h) => h.speaker === 'applicant').map((h) => [h.recipient, h.text])).toEqual([
+    ['system', ticket.originalText],
+    ['agent', text],
+  ])
   expect(routed.history.filter((h) => h.status === 'question_sent')).toHaveLength(1)
   expect(routed.history.filter((h) => h.status === 'route_confirmed')).toHaveLength(1)
 })

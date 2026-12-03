@@ -1,9 +1,11 @@
 import { z } from 'zod'
+import { messageRecipients } from '../../domain/conversation.ts'
 import { phases, responders, routes, services, statuses } from '../../domain/ticket.ts'
 import { storedTemplateSchema } from '../../domain/template-schema.ts'
 import type { HistoryItem, Ticket } from '../../domain/ticket-card.ts'
 
 const maybeText = z.string().nullable()
+const recipient = z.enum(messageRecipients).nullable()
 const sqliteFlag = z.union([z.literal(0), z.literal(1)]).transform((value) => value === 1)
 
 /** Shared by the employee card and the smaller integration receipt. */
@@ -48,6 +50,8 @@ export const historyRow = z.object({
   at: z.string(),
   status: z.enum([...phases, ...statuses]),
   note: z.string(),
+  recipient,
+  senderId: maybeText,
   speaker: z.enum(['applicant', 'dispatcher', 'agent', 'service']).nullable(),
   text: maybeText,
   attempt: z.int().nullable(),
@@ -57,6 +61,7 @@ export const historyRow = z.object({
 export const messageRow = z.object({
   role: z.enum(['user', 'assistant']),
   event_key: maybeText,
+  recipient,
   text: z.string(),
   at: maybeText,
   source: z.enum(['system', 'fixture', 'agent']).nullable(),

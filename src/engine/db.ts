@@ -73,6 +73,13 @@ export function getDb(): DatabaseSync {
     );
     CREATE INDEX IF NOT EXISTS tickets_for_worker ON tickets(status,dueAt,leaseUntil);
     CREATE INDEX IF NOT EXISTS active_leases ON tickets(leaseUntil);
+    CREATE INDEX IF NOT EXISTS tickets_by_external_event ON tickets(eventId);
+    CREATE TABLE IF NOT EXISTS form_event_counter(
+      id INTEGER PRIMARY KEY CHECK(id=1),
+      last_number INTEGER NOT NULL CHECK(typeof(last_number)='integer' AND last_number>=3)
+    );
+    -- E01 through E03 identify the fixed examples offered by the form.
+    INSERT OR IGNORE INTO form_event_counter(id,last_number) VALUES(1,3);
     CREATE TABLE IF NOT EXISTS ticket_history(
       sequence INTEGER PRIMARY KEY, ticketId TEXT NOT NULL REFERENCES tickets(id),
       at TEXT NOT NULL, status TEXT NOT NULL, note TEXT NOT NULL

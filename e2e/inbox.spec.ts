@@ -9,7 +9,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import { claim, execute } from '../src/engine/jobs'
-import { advance, createTicket, ticketDetail } from '../src/engine/api'
+import { advance, createTicket, reserveEventId, ticketDetail } from '../src/engine/api'
 import { listInbox } from '../src/engine/inbox'
 import { getDb } from '../src/engine/db'
 import { setSettings } from '../src/engine/telemetry'
@@ -135,6 +135,24 @@ test('Четыре процесса одновременно регистрир�
     Array.from({ length: 21 }, (_, i) => 'E' + String(21 - i).padStart(2, '0')),
   )
   expect(page.items.filter((x) => x.kind === 'ticket')).toHaveLength(1)
+})
+
+test('Резерв номера события пропускает занятые ключи и не создаёт заявки', async () => {
+  createTicket('admin_child', 'E04', 'Детская', 'Кран')
+  createTicket(actor, 'E05', 'МХЦ', 'Принтер')
+  expect(() => reserveEventId('dispatcher')).toThrow()
+
+  const command = "import {reserveEventId} from './src/engine/api.ts'; console.log(reserveEventId(process.argv[1]))"
+  const results = await Promise.all([actor, 'admin_child'].map(id =>
+    exec(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', command, id]),
+  ))
+  const keys = [...results.map(result => result.stdout.trim()), reserveEventId(actor)]
+  for (const key of keys) {
+    expect(key).toMatch(/^E\d+$/)
+    expect(Number(key.slice(1))).toBeGreaterThan(5)
+  }
+  expect(new Set(keys).size).toBe(3)
+  expect(listInbox('dispatcher').items).toHaveLength(2)
 })
 
 test('Выключенный агент сохраняет реплику, после включения тот же запрос восстанавливает диалог', async () => {

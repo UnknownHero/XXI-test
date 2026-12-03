@@ -57,7 +57,15 @@ export function Intake({
   open: (id: string) => void
   changed: () => void
 }) {
-  const [eventId, setEventId] = useState(eventCode)
+  const [draftNumber, setDraftNumber] = useState(0)
+  const [editedEventId, setEditedEventId] = useState<string | null>(null)
+  const reservation = useResource(
+    actor.id + ':' + draftNumber,
+    () => api<string>('reserveEventId'),
+    '',
+    0,
+  )
+  const eventId = editedEventId ?? reservation.data
   const [text, setText] = useState('')
   const [receipt, setReceipt] = useState<Ticket | null>(null)
   const operation = useOperation()
@@ -71,7 +79,8 @@ export function Intake({
         text: text.trim(),
       })
       setReceipt(ticket)
-      setEventId(eventCode())
+      setEditedEventId(null)
+      setDraftNumber((previous) => previous + 1)
       setText('')
       changed()
     })
@@ -119,13 +128,23 @@ export function Intake({
                   className="wb-input wb-mono"
                   aria-label="Идентификатор события"
                   value={eventId}
-                  onChange={(e) => setEventId(e.target.value)}
+                  placeholder={reservation.loading ? 'Получаем номер…' : 'Введите номер события'}
+                  onChange={(e) => setEditedEventId(e.target.value)}
                   disabled={operation.busy}
                   required
                   maxLength={200}
                 />
               </label>
             </details>
+            {reservation.error && editedEventId === null && (
+              <Alert>
+                Не удалось получить номер события.{' '}
+                <button type="button" className="wb-link" onClick={reservation.refresh}>
+                  Повторить
+                </button>
+                {' '}или введите свой номер в разделе «Внешнее событие».
+              </Alert>
+            )}
             {operation.error && <Alert>{operation.error}</Alert>}
             <div className="wb-form-footer">
               <Button
@@ -175,7 +194,7 @@ export function Intake({
                   aria-label={p.eventId + ' ' + p.text}
                   key={p.eventId}
                   onClick={() => {
-                    setEventId(p.eventId)
+                    setEditedEventId(p.eventId)
                     setText(p.text)
                     setReceipt(null)
                   }}
@@ -205,6 +224,9 @@ function Receipt({ receipt, open }: { receipt: Ticket; open: (id: string) => voi
         </p>
         <p className="wb-receipt-code">
           Квитанция <b>{receipt.number}</b>
+        </p>
+        <p className="wb-receipt-code">
+          Внешнее событие <span className="wb-mono">{receipt.eventId}</span>
         </p>
         <Status value={phaseOf(current)} />
         <p>{nextStep(current)}</p>

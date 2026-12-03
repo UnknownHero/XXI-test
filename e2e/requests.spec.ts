@@ -64,6 +64,39 @@ test.afterEach(async ({ page }) => {
   await toggleAutoDispatcher(page, true)
 })
 
+test('Две формы получают разные короткие номера событий, повтор вручную возвращает квитанцию', async ({ page, context }) => {
+  await login(page, 'Администратор', /Анна/)
+  const second = await context.newPage()
+  await second.goto('/')
+  const formPages = [page, second]
+  const generated = /^E(?:0[4-9]|[1-9]\d+)$/
+  for (const tab of formPages) {
+    await tab.getByText('Внешнее событие', { exact: true }).click()
+    await expect(tab.getByRole('textbox', { name: 'Идентификатор события' })).toHaveValue(generated)
+  }
+  const eventField = (tab: Page) => tab.getByRole('textbox', { name: 'Идентификатор события' })
+  const firstKey = await eventField(page).inputValue()
+  const secondKey = await eventField(second).inputValue()
+  expect(firstKey).not.toBe(secondKey)
+
+  const text = 'Не печатает принтер у стойки'
+  await page.getByLabel('Что произошло?').fill(text)
+  await page.getByRole('button', { name: 'Зарегистрировать заявку' }).click()
+  await expect(page.getByRole('heading', { name: 'Заявка зарегистрирована' })).toBeVisible()
+  const receipt = await page.locator('.wb-receipt-code b').first().innerText()
+  await expect(eventField(page)).not.toHaveValue(firstKey)
+  await expect(eventField(page)).toHaveValue(generated)
+  expect(await eventField(page).inputValue()).not.toBe(secondKey)
+  await expect(eventField(second)).toHaveValue(secondKey)
+
+  await eventField(second).fill(firstKey)
+  await second.getByLabel('Что произошло?').fill(text)
+  await second.getByRole('button', { name: 'Зарегистрировать заявку' }).click()
+  await expect(second.getByRole('heading', { name: 'Заявка была принята ранее' })).toBeVisible()
+  await expect(second.locator('.wb-receipt-code b').first()).toHaveText(receipt)
+  await expect(ticketRow(second, receipt)).toHaveCount(1)
+})
+
 test('E01 · квитанция при отказе, повтор события, адресат и завершение', async ({ page }) => {
   await login(page, 'Диспетчер', /Елена/)
   await nav(page, 'Отчёт')

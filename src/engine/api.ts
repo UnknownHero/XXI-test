@@ -261,6 +261,21 @@ function awaitAnalysis(id: string, phase: 'analysis_wait' | 'reanalysis_wait', n
   remember(id, phase, pausedMessage, null, due === null ? null : new Date(due).toISOString())
 }
 
+export function reserveEventId(actorId: string): string {
+  needRole(actorId, 'admin')
+  return transaction(() => {
+    const db = getDb()
+    const advance = db.prepare(`UPDATE form_event_counter SET last_number=last_number+1
+      WHERE id=1 RETURNING printf('E%02d',last_number) AS eventId`)
+    const used = db.prepare('SELECT 1 FROM tickets WHERE eventId=? LIMIT 1')
+    let key: string
+    do {
+      key = String(advance.get()!.eventId)
+    } while (used.get(key))
+    return key
+  })
+}
+
 export function createTicket(
   actorId: string,
   eventId: string,

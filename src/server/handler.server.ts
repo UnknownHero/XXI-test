@@ -5,6 +5,7 @@ import { getCookie, setCookie, deleteCookie } from '@tanstack/react-start/server
 import {
   accounts,
   createTicket,
+  reserveEventId,
   listTickets,
   ticketDetail,
   decide,
@@ -225,6 +226,8 @@ export async function handle(input: RequestCommand) {
     }
     case 'supplement':
       return answerDeliveredSupplement(who,field('id'),field('key'),Number(input.revision),field('text'))
+    case 'reserveEventId':
+      return reserveEventId(who)
     case 'submit':
       return createTicket(who, field('eventId'), field('clinic'), field('text'))
     case 'list':

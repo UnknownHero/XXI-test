@@ -14,7 +14,8 @@ trap 'rm -r -- "$work"' EXIT
 source_dir=$work/source
 mkdir "$source_dir" "$work/control"
 echo "Deploying Git $rev to xxi.unknownlab.io"
-git archive "$rev" | tar -xf - -C "$source_dir"
+# Keep normal checkout permissions inside the image, including for the node user.
+git -c tar.umask=0022 archive "$rev" | tar -xpf - -C "$source_dir"
 if ! git diff --quiet HEAD --; then echo 'Local edits are outside the committed snapshot.' >&2; fi
 
 # Arguments to the remote command are generated here; the shell program goes via stdin.

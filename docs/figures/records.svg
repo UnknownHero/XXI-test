@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="588" viewBox="0 0 800 588" role="img" aria-labelledby="title desc" lang="ru">
+  <title id="title">Какие записи относятся к одной заявке</title>
+  <desc id="desc">В журнале клиник у заявки есть клиника и публичный номер. С ней связаны записи истории, решения диспетчера и не более одного поручения на доставку. В другой базе получатель хранит задачу с тем же внутренним ticket_id. Пунктир означает HTTP, не связь между таблицами.</desc>
+  <style>
+    text { font-family: Arial, 'Liberation Sans', sans-serif; fill: #192e40 }
+    .k { font-size: 15px; font-weight: 700; letter-spacing: 1.4px; fill: #406478 }
+    .title { font-size: 32px; font-weight: 700 }
+    .head { font-size: 20px; font-weight: 700 }
+    .name { font-size: 22px; font-weight: 700 }
+    .code { font: 16px Menlo, Consolas, monospace; fill: #365367 }
+    .note { font-size: 17px; fill: #3f5363 }
+    .link { fill: none; stroke: #536e7e; stroke-width: 2.5; stroke-linejoin: round }
+  </style>
+  <defs>
+    <marker id="end" viewBox="0 0 8 8" markerWidth="7" markerHeight="7" refX="6.5" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 8 4 0 8z" fill="#536e7e"/></marker>
+    <marker id="http" viewBox="0 0 8 8" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 8 4 0 8z" fill="#14645d"/></marker>
+  </defs>
+  <rect x="1" y="1" width="798" height="586" rx="18" fill="#fcfdfd" stroke="#c6d6db" stroke-width="2"/>
+  <text class="k" x="30" y="35">ХРАНЕНИЕ  /  ДВЕ БАЗЫ SQLITE</text>
+  <text class="title" x="30" y="76">Какие записи относятся к одной заявке</text>
+
+  <rect x="20" y="101" width="760" height="295" rx="13" fill="#f1f5f8" stroke="#bdcdd5"/>
+  <text class="head" x="40" y="132">Журнал клиник</text>
+  <text class="code" x="759" y="132" text-anchor="end">requests.sqlite</text>
+
+  <rect x="40" y="150" width="202" height="93" rx="10" fill="white" stroke="#b6c8d2"/>
+  <text class="name" x="54" y="179">Клиника</text><text class="code" x="54" y="202">clinics</text>
+  <text class="note" x="54" y="226">Одна на заявку</text>
+  <path class="link" d="M244 197h33" marker-end="url(#end)"/>
+  <rect x="282" y="150" width="236" height="93" rx="10" fill="#28475e"/>
+  <text class="name" x="299" y="179" style="fill:white">Заявка</text><text class="code" x="299" y="202" style="fill:#d7e9f4">tickets</text>
+  <text class="note" x="299" y="226" style="fill:white">Автор, текст, статус</text>
+  <path class="link" d="M520 197h33" marker-end="url(#end)"/>
+  <rect x="558" y="150" width="202" height="93" rx="10" fill="white" stroke="#b6c8d2"/>
+  <text class="name" x="572" y="179">Номер</text><text class="code" x="572" y="202">inbox_entries</text>
+  <text class="note" x="572" y="226">Один на заявку</text>
+
+  <path class="link" d="M400 243v20 M152 277v-14h496v14 M400 263v14"/>
+  <g class="link" marker-end="url(#end)"><path d="M152 275v8"/><path d="M400 275v8"/><path d="M648 275v8"/></g>
+  <rect x="40" y="286" width="224" height="91" rx="10" fill="white" stroke="#b6c8d2"/>
+  <text class="name" x="54" y="316">История</text><text class="code" x="54" y="339">ticket_history</text>
+  <text class="note" x="54" y="362">Запись на каждый шаг</text>
+  <rect x="288" y="286" width="224" height="91" rx="10" fill="white" stroke="#b6c8d2"/>
+  <text class="name" x="302" y="316">Решения</text><text class="code" x="302" y="339">dispatch_decisions</text>
+  <text class="note" x="302" y="362">Запись на каждый выбор</text>
+  <rect x="536" y="286" width="224" height="91" rx="10" fill="white" stroke="#759a98"/>
+  <text class="name" x="550" y="316">Поручение</text><text class="code" x="550" y="339">delivery_outbox</text>
+  <text class="note" x="550" y="362">Не больше одного</text>
+
+  <rect x="20" y="447" width="760" height="119" rx="13" fill="#eaf6f3" stroke="#9ac2ba"/>
+  <text class="head" x="42" y="484" style="fill:#11594e">Очередь службы</text>
+  <text class="code" x="42" y="509">queue.sqlite</text>
+  <text class="note" x="42" y="539">Служба хранит задачи у себя, в другом файле.</text>
+  <rect x="536" y="461" width="224" height="90" rx="10" fill="white" stroke="#759a98"/>
+  <text class="name" x="550" y="490">Задача</text><text class="code" x="550" y="513">queue_tasks</text>
+  <text class="note" x="550" y="536">Одна на этот ticket_id</text>
+  <path d="M648 378v79" fill="none" stroke="#14645d" stroke-width="2.5" stroke-dasharray="6 5" marker-end="url(#http)"/>
+  <text class="note" x="631" y="428" text-anchor="end" style="fill:#11594e;font-weight:700">Отправка по HTTP: тот же ticket_id</text>
+</svg>

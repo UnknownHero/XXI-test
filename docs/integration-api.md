@@ -1,75 +1,109 @@
-# Интеграция через HTTP
+# Подать заявку через API
 
-После `docker compose up -d --build` API доступен по адресу `http://127.0.0.1:4173/api/v1`. Ключ привязан к тестовому сотруднику. Администратор регистрирует заявки своей клиники и читает её квитанции. Диспетчер читает квитанции всех пяти клиник, сотрудник службы видит назначенные ей заявки. Для размещённого стенда укажите его HTTPS-адрес и добавьте к командам curl параметр `--user "$STAND_LOGIN"`. Curl отдельно запросит пароль внешнего HTTP Basic.
+Проверим две вещи: можно ли получить номер, когда ИТ недоступна, и что будет, если отправить ту же заявку ещё раз. Для примера нужны Docker Compose, `curl` и один терминал Bash или Zsh. Node на компьютер устанавливать не нужно.
 
-## Зарегистрировать событие и повторить его
+**Куда отправлять запрос:** на обычном локальном стенде — `http://127.0.0.1:4173/api/v1/requests`. На размещённом — `https://xxi.unknownlab.io/api/v1/requests`; там помимо ключа API нужен HTTP Basic (`curl --user "$STAND_LOGIN"` спросит пароль). Версия размещённого стенда зависит от того, какой коммит туда выложили.
 
-Команды выполняются из корня проекта в одном терминале с `curl` и Docker Compose. Типизированный CLI выполняется внутри `web`, проверяет обязательные поля и не исполняет выражения из входных данных. Ключ выдаёт оператор с доступом к Docker. Команду выдачи достаточно выполнить один раз. В SQLite остаются идентификатор ключа, SHA-256 случайного 256-битного секрета, привязка к сотруднику и даты выпуска и отзыва.
+## 1. Подготовить отдельный учебный стенд
+
+Команды ниже выполняйте из корня проекта в одном терминале. Они **не трогают обычный стенд**: у этого примера свои тома и свободный порт. Нужен первый прогон на пустой базе? Выберите ещё не использованное имя вместо `clinic-api-demo`.
 
 ```sh
-BASE=http://127.0.0.1:4173
-api_json() { docker compose exec -T web node scripts/api-json.ts "$@"; }
-CREDENTIALS=$(docker compose exec -T web ./node_modules/.bin/tsx scripts/api-key.ts create admin_mhc)
-API_KEY=$(api_json key <<< "$CREDENTIALS")
-KEY_ID=$(api_json key-id <<< "$CREDENTIALS")
-unset CREDENTIALS
+desk() { DESK_BIND=127.0.0.1 DESK_PORT=0 docker compose -p clinic-api-demo -f compose.yaml -f compose.demo.yaml "$@"; }
+desk up -d --wait --build web queue
+desk stop worker
+BASE="http://$(desk port web 3000)/api/v1/requests"
+printf 'Адрес этого стенда: %s\n' "$BASE"
+```
 
-EVENT='{"eventId":"E01","clinic":"МХЦ","text":"Не печатает принтер регистратуры"}'
+Выдадим два ключа: Анна из МХЦ подаёт заявку, Елена как диспетчер выбирает службу. `run` запускает команду в контейнере; `json` — [TypeScript-утилиту](../scripts/api-json.ts) для чтения и сборки JSON. Не публикуйте значения ключей.
+
+```sh
+run() { desk exec -T web ./node_modules/.bin/tsx "$@"; }
+json() { desk exec -T web node scripts/api-json.ts "$@"; }
+CREDENTIALS=$(run scripts/api-key.ts create admin_mhc)
+ADMIN=$(json key <<< "$CREDENTIALS")
+KEY_ID=$(json key-id <<< "$CREDENTIALS")
+CREDENTIALS=$(run scripts/api-key.ts create dispatcher)
+DISPATCH=$(json key <<< "$CREDENTIALS")
+DISPATCH_ID=$(json key-id <<< "$CREDENTIALS")
+unset CREDENTIALS
+run scripts/queue-control.ts down
+```
+
+## 2. Получить номер, затем повторить отправку
+
+```sh
+EVENT='{"eventId":"printer-17","clinic":"МХЦ","text":"Не печатает принтер регистратуры"}'
 submit() {
-  curl -sS -D /dev/stderr "$BASE/api/v1/requests" \
-    -H "X-API-Key: $API_KEY" -H 'Content-Type: application/json' --data "$EVENT"
+  curl -sS -D /dev/stderr -H "X-API-Key: $ADMIN" -H 'Content-Type: application/json' \
+    --data "$EVENT" "$BASE"
 }
 FIRST=$(submit)
-api_json show <<< "$FIRST"
-NUMBER=$(api_json number <<< "$FIRST")
-submit | api_json show
-curl -sS "$BASE/api/v1/requests/$NUMBER" -H "X-API-Key: $API_KEY" | api_json show
+json show <<< "$FIRST"
+NUMBER=$(json number <<< "$FIRST")
+submit | json show
 ```
 
-Первая отправка нового события возвращает `201`, `duplicate: false`, номер квитанции и заголовок `Location`. Повтор того же события в той же клинике возвращает `200`, `duplicate: true` и тот же номер. Если `E01` уже участвовал в демонстрации, для новой регистрации задайте свежий `eventId`. Два обращения с одинаковым текстом и разными ключами создают две заявки. При переиспользовании ключа в одной клинике с изменённым первоначальным текстом сервер отвечает `409`.
+Первый ответ — **`201`** и адрес квитанции в заголовке `Location`. В теле есть `receipt.number`, время `registeredAt` и `deliveryStatus: pending`. То есть обращение сохранено, но ИТ ещё не подтвердила приём. Обработчик до сих пор выключен.
 
-GET возвращает текущие статус, шаг обработки, предложенный и подтверждённый маршруты. Поле `registeredAt` фиксирует приём, `deliveryStatus: pending` означает, что подтверждение очереди ещё не сохранено. После подтверждения поле принимает значение `delivered`.
+Второй ответ — **`200`**, `duplicate: true` и **тот же номер**. Если под ключом `printer-17` передать уже другой текст, сервер ответит `409`. Новое обращение подают с новым `eventId`.
 
-**Что отсекается до записи.** Принимается объект UTF-8 `application/json` до 32 КиБ. `eventId` (1–200 символов) и `text` (1–4000) не могут состоять из пробелов или содержать NUL / одиночный UTF-16-суррогат. `clinic` должна быть одной из пяти. Неизвестная клиника, лишнее поле вроде `actorId`, пустой вопрос при `route: Уточнение`, дробная или отрицательная версия — `400`. Известная, но чужая клиника — `403`, а не `400`: формат правильный, нет права. [Общие схемы REST и UI](../src/domain/request-contract.ts) · [HTTP-проверка отсутствия побочных эффектов](../scripts/tests/public-api.test.ts).
-
-## Прочитать реестр, назначить службу или уточнить
-
-`GET /api/v1/requests?limit=20` возвращает `{receipts,next}`; следующий запрос использует `before=<next>`. Другие или повторяющиеся параметры и `limit` вне диапазона `1`–`100` дают `400`. Граница клиники применяется до пагинации. Номер из Location уникален в сети; `eventId` уникален только внутри клиники.
-
-В ручном режиме дождитесь `status: review`. Пример решения (переменные `BASE`, `API_KEY`, `NUMBER` — выше; не смешивайте ключи из разных Compose-проектов):
+Проверьте обе стороны, пока обработчик ещё выключен: Анна уже может открыть квитанцию, а список задач у получателя пуст (`tasks: []`).
 
 ```sh
-DISPATCH_KEY=$(docker compose exec -T web ./node_modules/.bin/tsx scripts/api-key.ts create dispatcher | api_json key)
-RESOURCE="$BASE/api/v1/requests/$NUMBER"
-CARD=$(curl -fsS -H "X-API-Key: $DISPATCH_KEY" "$RESOURCE"); api_json show <<< "$CARD"
-VERSION=$(api_json version <<< "$CARD")
-curl -fsS -H "X-API-Key: $DISPATCH_KEY" -H 'Content-Type: application/json' \
-  --data "$(api_json decision "$VERSION" Уточнение 'В каком кабинете?')" \
-  "$RESOURCE/decisions" | api_json show
-CARD=$(curl -fsS -H "X-API-Key: $API_KEY" "$RESOURCE"); api_json show <<< "$CARD"
-VERSION=$(api_json version <<< "$CARD")
-curl -fsS -H "X-API-Key: $API_KEY" -H 'Content-Type: application/json' \
-  --data "$(api_json clarification "$VERSION" 'Кабинет 24')" \
-  "$RESOURCE/clarifications" | api_json show
+RESOURCE="$BASE/$NUMBER"
+receipt() { curl -fsS -H "X-API-Key: $1" "$RESOURCE"; }
+receipt "$ADMIN" | json show
+run scripts/queue-control.ts list
 ```
 
-Старое решение или ответ на прежний вопрос возвращают `409`. Прочитайте карточку и проверьте новое основание, **не подставляйте новую версию автоматически**. `suggestionSource` указывает происхождение рекомендации, `decidedBy` — автора последнего решения. `acknowledgedAt` записывается только после положительной квитанции очереди; для перенесённой старой записи время может быть неизвестно. В ручном учебном профиле используйте те же параметры Compose, что и при запуске (см. [README](../README.md)).
-
-## Отозвать ключ
+## 3. Посмотреть предложение и назначить службу
 
 ```sh
-docker compose exec -T web ./node_modules/.bin/tsx scripts/api-key.ts revoke "$KEY_ID"
-curl -i "$BASE/api/v1/requests/$NUMBER" -H "X-API-Key: $API_KEY"
-unset API_KEY KEY_ID
+desk up -d --build worker
+CARD=$(receipt "$DISPATCH"); json show <<< "$CARD"
 ```
 
-Следующий запрос с отозванным ключом получает `401`. Коды ошибок, поля и допустимые значения приведены в [контракте OpenAPI](openapi.yaml).
-
-## Проверить адаптер на локальном сервере
+Повторяйте **последнюю строку**, пока не увидите `status: review`. Теперь в `suggestion` стоит `ИТ`, а `reply` начинается со слов «Предлагаю передать обращение ИТ-службе». Поле `suggestionSource` указывает «Локальный имитатор». При этом `route: null` — Елена ещё ничего не назначила. Используйте версию именно этой карточки:
 
 ```sh
-npm run build
-node --import tsx --test scripts/tests/public-api.test.ts
+VERSION=$(json version <<< "$CARD")
+curl -fsS -H "X-API-Key: $DISPATCH" -H 'Content-Type: application/json' \
+  --data "$(json decision "$VERSION" ИТ 'Принтер обслуживает ИТ')" \
+  "$RESOURCE/decisions" | json show
+run scripts/inspect.ts "$NUMBER"
 ```
 
-Проверка создаёт ключи через CLI и запускает собранный сервер на свободном порту с временной SQLite. Исполнитель и очередь остановлены на протяжении теста. Проверяются ответы на повтор, конфликт и запрос чужой квитанции, отсутствие открытого секрета в таблице и немедленный отзыв доступа.
+Теперь `decidedBy: dispatcher`, `route: ИТ`. Дождитесь ошибки `503` в истории (повторите `inspect.ts`). Если вместо решения пришёл `409`, карточка успела измениться. Прочитайте её заново и проверьте, подходит ли выбор; не просто подставляйте свежую версию в старую команду.
+
+## 4. Восстановить приём и проверить обе стороны
+
+```sh
+run scripts/queue-control.ts drop_ack
+run scripts/queue-control.ts list
+receipt "$ADMIN" | json show
+```
+
+`drop_ack` означает «запиши новую задачу и оборви соединение до первого ответа». Повторяйте последние две команды. Сначала задача может быть в списке службы, пока у Анны ещё `pending`. В конце в списке **одна задача**, а в квитанции `deliveryStatus: delivered` и заполнено `acknowledgedAt`. [Почему это работает](architecture.md#что-произойдёт-при-сбое).
+
+Чтобы закончить, верните очередь в обычный режим и отзовите оба тестовых ключа. Запрос от имени Анны теперь должен вернуть `401`:
+
+```sh
+run scripts/queue-control.ts up
+run scripts/api-key.ts revoke "$DISPATCH_ID"
+run scripts/api-key.ts revoke "$KEY_ID"
+curl -sS -o /dev/null -w '%{http_code}\n' -H "X-API-Key: $ADMIN" "$RESOURCE"  # 401
+unset ADMIN DISPATCH
+desk down
+```
+
+## Остальные операции
+
+- **Список:** `GET /api/v1/requests?limit=20`. В `receipts` придут доступные сотруднику заявки, в `next` — номер для следующей страницы (`before=<номер>`), либо `null`. Роль и клинику определяет ключ, а не тело запроса. Для пяти клиник это отдельно проверяет [тест прав](../tests/access-matrix.test.ts).
+- **Вопрос вместо назначения:** пока заявка в `review`, Елена отправляет на `POST /api/v1/requests/{number}/decisions` решение с `route: Уточнение`, текстом вопроса в `note` и `expectedVersion`. Пример тела создаёт `json decision "$VERSION" Уточнение 'В каком кабинете?'`. Этот шаг выполняют **вместо** решения про ИТ, не после доставки.
+- **Ответ автора:** Анна читает квитанцию со своим ключом, берёт версию открытого вопроса и отправляет `POST /api/v1/requests/{number}/clarifications`. Тело создаёт `json clarification "$VERSION" 'Кабинет 24'`. Номер заявки не меняется.
+
+**Как читать ошибки:** `400` — неверные поля (например, неизвестная клиника, пустой вопрос или дробная версия); `401` — ключ не действует; `403` — сотруднику нельзя выполнить действие. Чужая квитанция при чтении даст `404`, чтобы не раскрывать её существование. `409` — конфликт ключа события или версии карточки. Сервер принимает только `application/json` (`415` для другого типа) и не больше 32 КиБ (`413`, если больше).
+
+[Полный контракт с примерами полей и ограничениями](openapi.yaml) · [где сервер проверяет ввод](../src/domain/request-contract.ts) · [тесты API](../scripts/tests/public-api.test.ts).

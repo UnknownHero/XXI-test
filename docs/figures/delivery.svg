@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="486" viewBox="0 0 800 486" role="img" aria-labelledby="title desc" lang="ru">
+  <title id="title">Почему в ИТ будет всего одна задача</title>
+  <desc id="desc">Четыре момента для одной заявки о принтере. При регистрации у Анны уже есть номер. При ответе 503 в ИТ ещё ноль задач. Когда ответ теряется после записи, у ИТ уже одна задача. Повтор с тем же ключом подтверждает её, число задач остаётся равным одному.</desc>
+  <style>
+    text { font-family: Arial, 'Liberation Sans', sans-serif; fill: #192e40 }
+    .k { font-size: 15px; font-weight: 700; letter-spacing: 1.4px; fill: #406478 }
+    .title { font-size: 32px; font-weight: 700 }
+    .head { font-size: 20px; font-weight: 700; fill: white }
+    .step { font-size: 21px; font-weight: 700 }
+    .detail { font-size: 17px; fill: #3f5363 }
+    .number { font-size: 16px; font-weight: 700; text-anchor: middle; fill: white }
+    .qty { font-size: 22px; font-weight: 700; text-anchor: middle }
+  </style>
+  <rect x="1" y="1" width="798" height="484" rx="18" fill="#fcfdfd" stroke="#c6d6db" stroke-width="2"/>
+  <text class="k" x="30" y="35">ДОСТАВКА  /  ПРИНТЕР В РЕГИСТРАТУРЕ</text>
+  <text class="title" x="30" y="76">Почему в ИТ будет всего одна задача</text>
+
+  <rect x="72" y="105" width="354" height="44" rx="9" fill="#28475e"/>
+  <g transform="translate(88 115)" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 1h16v23l-4-3-4 3-4-3-4 3z M7 7h8 M7 12h6"/></g>
+  <text class="head" x="123" y="134">В журнале клиники</text>
+  <rect x="444" y="105" width="328" height="44" rx="9" fill="#14645d"/>
+  <g transform="translate(459 116)" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 14 5 3h16l4 11v6H1z M2 14h6l2 3h6l2-3h6"/></g>
+  <text class="head" x="495" y="134">В очереди ИТ</text>
+
+  <path d="M44 185v238" fill="none" stroke="#b8cbd0" stroke-width="3"/>
+  <path d="M74 228h696 M74 307h696 M74 386h696" fill="none" stroke="#d5dfe2"/>
+  <g>
+    <circle cx="44" cy="187" r="15" fill="#465f71"/><text class="number" x="44" y="193">1</text>
+    <text class="step" x="86" y="183">Анна получила номер</text>
+    <text class="detail" x="86" y="208">Заявка уже записана.</text>
+    <rect x="457" y="164" width="45" height="44" rx="10" fill="#e6ecef"/><text class="qty" x="479" y="194">0</text>
+    <text class="detail" x="515" y="192">Служба ещё не назначена.</text>
+  </g>
+  <g>
+    <circle cx="44" cy="266" r="15" fill="#465f71"/><text class="number" x="44" y="272">2</text>
+    <text class="step" x="86" y="262">Елена выбрала ИТ</text>
+    <text class="detail" x="86" y="287">Отправка отложена.</text>
+    <rect x="457" y="243" width="45" height="44" rx="10" fill="#e6ecef"/><text class="qty" x="479" y="273">0</text>
+    <text class="detail" x="515" y="271">Очередь недоступна: 503.</text>
+  </g>
+  <g>
+    <circle cx="44" cy="345" r="15" fill="#97521e"/><text class="number" x="44" y="351">3</text>
+    <text class="step" x="86" y="341">Подтверждения нет</text>
+    <text class="detail" x="86" y="366">Очередь ожила, но ответ потерялся.</text>
+    <rect x="457" y="322" width="45" height="44" rx="10" fill="#d5f0e9"/><text class="qty" x="479" y="352" style="fill:#11594e">1</text>
+    <text class="detail" x="515" y="350">Задача уже записана.</text>
+  </g>
+  <g>
+    <circle cx="44" cy="424" r="15" fill="#14645d"/><text class="number" x="44" y="430">4</text>
+    <text class="step" x="86" y="420">Доставка подтверждена</text>
+    <text class="detail" x="86" y="445">Повторили отправку с тем же ID.</text>
+    <rect x="457" y="401" width="45" height="44" rx="10" fill="#d5f0e9"/><text class="qty" x="479" y="431" style="fill:#11594e">1</text>
+    <text class="detail" x="515" y="429">Очередь нашла прежнюю задачу.</text>
+  </g>
+</svg>

@@ -2,11 +2,13 @@
 
 **«Принято» — квитанция из локальной БД. «Доставлено» — подтверждение HTTP-очереди.** Между ними можно выключить обработчик, перезапустить приложение и потерять ответ получателя: у сотрудника останется номер, а у службы не появится вторая задача.
 
-[Пройти приёмку](#1-проверить-тз-одной-командой) · [Подать заявку самому](#2-пройти-путь-сотрудника) · [Найти код](#3-где-смотреть-реализацию) · [Модели и SQL](docs/architecture.md) · [Независимая проверка](evidence/refactor/review.md)
+[Пройти приёмку](#1-проверить-тз-одной-командой) · [Подать заявку самому](#2-пройти-путь-сотрудника) · [Найти код](#3-где-смотреть-реализацию) · [Связи моделей и репозитории](docs/architecture.md) · [Как работает агент и переживает сбои](docs/agent-workflow.md) · [Независимая проверка](evidence/refactor/review.md)
 
 ## 1. Проверить ТЗ одной командой
 
-Достаточно Docker с Compose. Команда собирает приложение и поднимает **настоящие HTTP-серверы**, worker и две временные SQLite. Подписка на модель, браузер и подготовленная база не нужны. Внешнюю модель заменяет явно обозначенный детерминированный имитатор. Используются только вымышленные записи.
+**API URL регистрации и списка:** [http://127.0.0.1:4173/api/v1/requests](http://127.0.0.1:4173/api/v1/requests) (`POST` / `GET` после запуска локального стенда). **Квитанция:** `GET http://127.0.0.1:4173/api/v1/requests/{number}`. Нужен `X-API-Key` тестового сотрудника ([как выпустить](docs/integration-api.md)). Адрес размещённого стенда — `https://xxi.unknownlab.io/api/v1/requests` (дополнительно HTTP Basic; версия зависит от выложенного коммита). Не путайте с **API получателя**: `POST http://queue:8765/tasks` доступен worker внутри сети Compose, а не с хоста.
+
+**Для автотеста** достаточно Docker с Compose. В отличие от ручного стенда, он сам выбирает свободный порт, печатает точный `API URL` и закрывает сервер после теста. Это адрес **внутри** контейнера проверок: порт `4173` для этой команды не нужен и наружу не публикуется. Команда собирает приложение и поднимает **настоящие HTTP-серверы**, worker и две временные SQLite. Подписка на модель, браузер и подготовленная база не нужны. Внешнюю модель заменяет явно обозначенный детерминированный имитатор. Используются только вымышленные записи.
 
 ```sh
 docker compose --profile checks run --build --rm --no-deps checks npm run test:assignment
@@ -25,7 +27,7 @@ docker compose --profile checks run --build --rm --no-deps checks npm run test:a
 
 ## 2. Пройти путь сотрудника
 
-Следующие блоки выполняются в **одном терминале Bash или Zsh**; нужны `curl` и `jq`. Имя проекта отделяет учебные тома от обычного стенда. Для первого прогона используйте новое имя проекта. На заполненной базе точный повтор намеренно не выдаёт новый номер. Если порт занят, задайте другой `DESK_PORT` до запуска.
+Следующие блоки выполняются в **одном терминале Bash или Zsh**; нужны Docker Compose и `curl`. JSON читает и собирает [TypeScript CLI](scripts/api-json.ts) внутри `web`, установка Node на хосте не нужна. Имя проекта отделяет учебные тома от обычного стенда. Для первого прогона используйте новое имя проекта. На заполненной базе точный повтор намеренно не выдаёт новый номер. Если порт занят, задайте другой `DESK_PORT` до запуска.
 
 ### Шаг 1. Остановить доставку, но не приём
 
@@ -36,8 +38,9 @@ run() { desk exec -T web ./node_modules/.bin/tsx "$@"; }
 queue() { run scripts/queue-control.ts "$@"; }
 queue down
 desk stop worker  # в новом проекте worker ещё не запущен
-BASE="http://127.0.0.1:${DESK_PORT:-4173}/api/v1/requests"
-key() { run scripts/api-key.ts create "$1" | jq -er .apiKey; }
+BASE="http://$(desk port web 3000)/api/v1/requests"; printf 'API URL: %s\n' "$BASE"
+api_json() { desk exec -T web node scripts/api-json.ts "$@"; }
+key() { run scripts/api-key.ts create "$1" | api_json key; }
 ADMIN=$(key admin_mhc); CHILD=$(key admin_child); DISPATCH=$(key dispatcher)
 ```
 
@@ -46,11 +49,11 @@ ADMIN=$(key admin_mhc); CHILD=$(key admin_child); DISPATCH=$(key dispatcher)
 ```sh
 EVENT='{"eventId":"E01","clinic":"МХЦ","text":"Не печатает принтер регистратуры"}'
 submit() { curl -sS -H "X-API-Key: $ADMIN" -H 'Content-Type: application/json' --data "$EVENT" "$BASE"; }
-FIRST=$(submit); printf '%s\n' "$FIRST" | jq
-NUMBER=$(printf '%s\n' "$FIRST" | jq -er .receipt.number)
-submit | jq '{duplicate,number:.receipt.number}'
+FIRST=$(submit); printf '%s\n' "$FIRST" | api_json show
+NUMBER=$(printf '%s\n' "$FIRST" | api_json number)
+submit | api_json show  # duplicate: true, тот же receipt.number
 receipt() { curl -fsS -H "X-API-Key: $1" "$BASE/$NUMBER"; }
-receipt "$ADMIN" | jq .receipt
+receipt "$ADMIN" | api_json show
 curl -sS -o /dev/null -w '%{http_code}\n' -H "X-API-Key: $CHILD" "$BASE/$NUMBER"  # 404
 queue list  # tasks: []
 ```
@@ -61,16 +64,16 @@ queue list  # tasks: []
 
 ```sh
 desk up -d --build worker
-receipt "$DISPATCH" | jq '.receipt | {status,suggestion,suggestionSource,reply,route,decisionVersion}'
+CARD=$(receipt "$DISPATCH"); printf '%s\n' "$CARD" | api_json show
 ```
 
-Повторите последнюю команду, пока `status` не станет `review`. В учебном профиле видно `suggestion: ИТ`, `suggestionSource: Локальный имитатор`, но **`route: null`**. Диспетчер может согласиться, выбрать другую службу или отправить вопрос (`route: Уточнение`, текст вопроса в `note`). В модель не передаются полномочия записи или доставки.
+Повторите последнюю строку с `CARD=`, пока `status` не станет `review`. Сохраните именно ту версию карточки, которую прочитали. В учебном профиле видно `suggestion: ИТ`, `suggestionSource: Локальный имитатор`, но **`route: null`**. Диспетчер может согласиться, выбрать другую службу или отправить вопрос (`route: Уточнение`, текст вопроса в `note`). В модель не передаются полномочия записи или доставки.
 
 ```sh
-VERSION=$(receipt "$DISPATCH" | jq -er .receipt.decisionVersion)
+VERSION=$(printf '%s\n' "$CARD" | api_json version)
 curl -fsS -H "X-API-Key: $DISPATCH" -H 'Content-Type: application/json' \
-  --data "$(jq -nc --argjson v "$VERSION" '{route:"ИТ",note:"Проверил описание",expectedVersion:$v}')" \
-  "$BASE/$NUMBER/decisions" | jq .receipt
+  --data "$(api_json decision "$VERSION" ИТ 'Проверил описание')" \
+  "$BASE/$NUMBER/decisions" | api_json show
 run scripts/inspect.ts "$NUMBER"  # история + попытки; очередь всё ещё выключена
 ```
 
@@ -81,7 +84,7 @@ run scripts/inspect.ts "$NUMBER"  # история + попытки; очере�
 ```sh
 queue drop_ack   # сервер сохранит новую задачу и оборвёт соединение перед первым ответом
 queue list
-receipt "$ADMIN" | jq '.receipt | {number,registeredAt,deliveryStatus,acknowledgedAt}'
+receipt "$ADMIN" | api_json show  # сверить deliveryStatus и acknowledgedAt
 run scripts/inspect.ts "$NUMBER"
 run scripts/inspect.ts  # таблица БД + результат report.sql по пяти клиникам
 ```
@@ -95,10 +98,10 @@ Worker повторит отправку автоматически. Дожди�
 | Вопрос проверяющего | Открыть первым | Что проверить |
 | --- | --- | --- |
 | Что принимает сервер? | [REST-маршруты](src/server/http/requests.ts) · [каталог серверных функций UI](src/server/README.md) | REST и кнопка вызывают одни операции; идентичность приходит из ключа/сессии. |
-| Что считается зарегистрированным? | [Регистрация](src/features/intake/requests.ts) · [SQL](src/infrastructure/sqlite/queries/intake.ts) | Исходное событие, номер и история коммитятся вместе. После неопределённого результата форма повторяет прежнее событие. |
-| Что именно делает ИИ? | [Вызов классификатора](src/features/dispatch/analyze-ticket.ts) · [правила решения](src/domain/dispatch.ts) | Источник, маршрут, адресат и краткий ответ; сервер проверяет структуру. Решение сотрудника записано отдельно. |
+| Что считается зарегистрированным? | [Регистрация](src/features/intake/requests.ts) · [репозиторий регистрации](src/infrastructure/sqlite/repositories/registration.ts) | Исходное событие, номер и история коммитятся вместе. После неопределённого результата форма повторяет прежнее событие. |
+| Что именно делает ИИ? | [Полный путь Pi и имитатора](docs/agent-workflow.md) · [Вызов классификатора](src/features/dispatch/analyze-ticket.ts) · [правила решения](src/domain/dispatch.ts) | Источник, маршрут, адресат и краткий ответ; сервер проверяет структуру. Решение сотрудника записано отдельно. |
 | Когда служба получила задачу? | [Решение](src/features/dispatch/decision.ts) · [outbox](src/infrastructure/sqlite/outbox.ts) · [HTTP-отправитель](src/features/delivery/deliver-ticket.ts) · [получатель](src/infrastructure/sqlite/receiver.ts) | Повторы HTTP допустимы. Уникальность у получателя и проверка подтверждения дают один результат. |
-| Где все модели и SQL? | [Модели](src/domain/) · [единый каталог SQLite](src/infrastructure/sqlite/) · [связи таблиц и переходы](docs/architecture.md) | `npm run db:schema -- ledger` и `-- receiver` печатают актуальный DDL из миграций, без доступа к рабочей БД. Самостоятельный отчёт — [report.sql](report.sql). |
+| Где все модели и SQL? | [Модели и контракты репозиториев](src/domain/README.md) · [реализации SQLite](src/infrastructure/sqlite/README.md) · [связи таблиц и переходы](docs/architecture.md) | `npm run db:schema -- ledger` и `-- receiver` печатают актуальный DDL из миграций, без доступа к рабочей БД. Самостоятельный отчёт — [report.sql](report.sql). |
 
 ## 4. Как менять и проверять
 
@@ -113,6 +116,6 @@ npm run build:admin && npm run test:e2e    # временные базы и со
 
 Полная проверка в Docker: `docker compose --profile checks run --build --rm --no-deps checks`. Для изменения маршрута сначала добавьте вход и ожидаемый результат в [unit-тест](tests/unit/dispatch-policy.test.ts), измените [правило имитатора](src/engine/routing.ts), затем проверьте неоднозначный соседний пример и основной набор. Для реального Pi точка изменения другая — [инструкция модели](agent/prompts.mjs); тест имитатора не доказывает качество внешней модели. **Новый ключ** проверяет новую классификацию, **старый ключ** — отсутствие дубля.
 
-**Приёмка снаружи:** `./scripts/review.sh` поднимает отдельный Compose-проект на свободном порту, проходит ТЗ через `curl`, сверяет приёмник и БД только на чтение и удаляет собственные учебные тома. Скрипт не импортирует приложение и тесты. [Фактический вывод](evidence/refactor/stand.txt).
+**Приёмка снаружи** (Docker Compose и Node 24.16+ на хосте, без `npm ci`): `./scripts/review.sh` поднимает отдельный Compose-проект на свободном порту. [TypeScript-клиент](scripts/review.ts) выводит URL, проходит ТЗ через HTTP (`fetch`), сверяет приёмник и БД только на чтение и удаляет собственные учебные тома. Скрипт не импортирует приложение и тесты. [Фактический вывод](evidence/refactor/stand.txt).
 
 [Сохранённые результаты до/после и итог ревью](evidence/refactor/review.md) · [Полный стенд и эксплуатация](docs/workbench.md) · [Существующие материалы пилота](docs/pilot.md).

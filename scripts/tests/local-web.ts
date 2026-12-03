@@ -62,5 +62,6 @@ export async function localWeb(t: TestContext, settings: Record<string, string> 
     }
   }
   assert.ok(base, 'Соберите production-сервер командой npm run build.')
+  t.diagnostic('API URL (временный, внутри теста): ' + base + '/api/v1/requests')
   return { base, temp, dbPath, keyCommand, start }
 }

@@ -24,8 +24,7 @@ guest() {
   for arg in "$@"; do [[ $arg =~ ^[[:alnum:]_.-]+$ ]] || return 2; done
   ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=8 "$host" \
     "qm guest exec $vm --timeout 420 --pass-stdin 1 -- /bin/bash -seu -- $*" |
-    jq -er 'if .exited == 1 and .exitcode == 0 then (."out-data" // "")
-            else error((."err-data" // "") + (."out-data" // "") + " (stand command failed)") end'
+    node "$source_dir/scripts/ops/release-json.ts" guest
 }
 guest > "$work/inventory" <<'GUEST'
 test -s /opt/xxi/compose.yaml
@@ -51,17 +50,8 @@ done
 env AGENT_MODE=pi DESK_BIND=127.0.0.1 DESK_PORT=4173 COMPOSE_PROFILES='' \
   docker compose -p xxi --env-file /dev/null -f "$source_dir/compose.yaml" \
     config --format json --no-path-resolution |
-  jq --arg application "$(cat "$work/application.tag")" --arg agent "$(cat "$work/agent.tag")" \
-     --arg knowledge "$(cat "$work/knowledge.tag")" '
-    del(.services.checks) |
-    .services |= with_entries(
-      .value.image = (if .value.build.target == "application" then $application
-                      elif .value.build.target == "agent" then $agent
-                      elif .value.build.target == "knowledge" then $knowledge
-                      else error("Unknown Dockerfile target for " + .key) end) |
-      .value.pull_policy = "never" | del(.value.build) |
-      .value.logging //= {"driver":"local","options":{"max-size":"3m","max-file":"2"}}
-    )' > "$work/control/compose.json"
+  node "$source_dir/scripts/ops/release-json.ts" compose \
+    "$(<"$work/application.tag")" "$(<"$work/agent.tag")" "$(<"$work/knowledge.tag")" > "$work/control/compose.json"
 
 images=()
 for target in application agent knowledge; do
@@ -81,6 +71,7 @@ else
   echo 'All three images already exist on the stand.'
 fi
 
+application_image=$(<"$work/application.tag")
 # QGA carries the small, trusted release configuration. Only the image payload uses SFTP.
 {
   cat <<'GUEST'
@@ -107,9 +98,9 @@ GUEST
 if [[ $upload != none ]]; then
   mv -- "$inbox/$upload" "$stage/images.oci.tar.gz"
 fi
-bash "$stage/apply.sh" "$rev" "$stage"
+bash "$stage/apply.sh" "$rev" "$stage" "$3"
 GUEST
-} | guest "$rev" "$upload_name"
+} | guest "$rev" "$upload_name" "${application_image##*:}"
 
 status=$(curl --noproxy '*' -sS --max-time 10 -o /dev/null -w '%{http_code}' https://xxi.unknownlab.io/)
 [[ $status == 401 ]] || { echo "Public HTTPS returned $status; expected the stand login (401)." >&2; exit 1; }

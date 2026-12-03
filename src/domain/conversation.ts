@@ -4,6 +4,7 @@ export type Source = 'agent' | 'fixture' | 'system'
 export type Message = {
   role: 'user' | 'assistant'
   text: string
+  messageId?: string
   source?: Source
   model?: string
 }

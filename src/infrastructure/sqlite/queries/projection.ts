@@ -36,7 +36,7 @@ export const receiptColumns = `
 
 export const cardColumns = `
   ${receiptColumns}, tickets.id, tickets.author, tickets.originalText, tickets.text,
-  tickets.manual, tickets.dispatcherClaimed, tickets.suggestedResponder,
+  tickets.manual, tickets.requestedService, tickets.dispatcherClaimed, tickets.suggestedResponder,
   tickets.attempts, tickets.lastError, tickets.updatedAt,
   ${ticketTitleSql} AS title, COALESCE(tickets.fieldState, knowledge.template) AS template,
   CASE WHEN status IN ('registered','queued') AND ${expired}

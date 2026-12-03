@@ -11,6 +11,7 @@ import { createTicket, decide, ticketDetail } from '../src/engine/api.ts'
 import { setSettings } from '../src/engine/telemetry.ts'
 import { getDb } from '../src/engine/db.ts'
 import { manualFormOptions, submitManualForm, type FormTarget } from '../src/manual-form.ts'
+import { takeOverChat } from '../src/manual.ts'
 import { createKnowledge, verifyKnowledge, updateKnowledge } from '../src/knowledge-client.ts'
 
 test('Ручные формы по зарегистрированной заявке, вопросу автора и диалогу сохраняют номер и однократное действие без Pi', async () => {
@@ -163,6 +164,27 @@ test('Ручные формы по зарегистрированной заяв
       .get()
     if (tables) assert.equal(getDb().prepare('SELECT count(*) AS n FROM agent_calls').get()?.n, 0)
     assert.equal(getDb().prepare('SELECT count(*) AS n FROM tickets').get()?.n, 2)
+
+    // Dispatcher claims and routes while the applicant is loading a template for submission.
+    process.env.KNOWLEDGE_URL = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+    const raced = newChat(me)
+    await say(me, raced.id, 'Уже сохранено', 'saved')
+    const stale = submitManualForm(
+      me,
+      { kind: 'chat', id: raced.id },
+      {
+        ...submitted,
+        requestId: 'race',
+        revision: 'chat:' + raced.id,
+        requestedService: 'ИТ',
+      },
+    )
+    const claimed = takeOverChat('dispatcher', raced.id)
+    decide('dispatcher', claimed.id, 'Эксплуатация', 'Проверено')
+    const routed = ticketDetail(me, claimed.id)
+    assert.equal(routed.requestedService, null)
+    await assert.rejects(stale, /уже передан/)
+    assert.deepEqual(ticketDetail(me, claimed.id), routed)
   } finally {
     const stopped = once(server, 'close')
     server.close()

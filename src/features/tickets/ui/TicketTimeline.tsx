@@ -128,11 +128,12 @@ export function TicketThread({ t, actor }: { t: Detail; actor: Actor }) {
       'Заявка ' + t.number + ' зарегистрирована. Её статус доступен в списке заявок.' ||
       receipt.text === 'Заявка ' + t.number + ' передана диспетчеру для ручной проверки.')
   const messages = finalReceipt ? transcript.slice(0, -1) : transcript
+  const registeredText = t.originalText || t.text
+  const showRegisteredText = !messages.some((m) => m.role === 'user' && m.text === registeredText)
   const visible = t.history.filter(isChatEvent)
   useEffect(() => {
     if (box.current && follow.current) box.current.scrollTop = box.current.scrollHeight
-  }, [messages.length, visible.length])
-  const initial = t.originalText || t.text
+  }, [messages.length, showRegisteredText, visible.length])
   return (
     <div
       className="tk-log"
@@ -155,19 +156,21 @@ export function TicketThread({ t, actor }: { t: Detail; actor: Actor }) {
           {m.text}
         </Bubble>
       ))}
-      <Bubble
-        who={
-          messages.length
-            ? 'Зарегистрированный текст заявки'
-            : actor.id === t.author
-              ? 'Вы · заявка из формы'
-              : 'Автор · заявка из формы'
-        }
-        own={actor.id === t.author}
-        at={t.createdAt}
-      >
-        {initial}
-      </Bubble>
+      {showRegisteredText && (
+        <Bubble
+          who={
+            messages.length
+              ? 'Зарегистрированный текст заявки'
+              : actor.id === t.author
+                ? 'Вы · заявка из формы'
+                : 'Автор · заявка из формы'
+          }
+          own={actor.id === t.author}
+          at={t.createdAt}
+        >
+          {registeredText}
+        </Bubble>
+      )}
       {visible.map((h, i) => (
         <ThreadEvent key={'h' + i} h={h} t={t} actor={actor} />
       ))}

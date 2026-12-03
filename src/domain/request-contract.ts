@@ -9,6 +9,8 @@ export const storableText = (max: number) =>
     .string()
     .max(max)
     .refine((v) => !/[\u0000\p{Surrogate}]/u.test(v))
+// Opaque replay keys: reject blanks without rewriting the key.
+export const identifier = storableText(256).refine((value) => value.trim().length > 0)
 const trimmed = (max: number) => storableText(max).transform((s) => s.trim())
 const nonBlank = (max: number) => trimmed(max).pipe(z.string().min(1))
 export const eventInput = z.strictObject({

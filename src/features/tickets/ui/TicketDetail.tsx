@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Building2, Headset, MessagesSquare, Send } from 'lucide-react'
+import { ArrowLeft, Building2, Headset, MessagesSquare } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
 import {
   Alert,
   PanelTitle,
@@ -19,7 +18,7 @@ import {
 } from '@/ui/shared'
 import { nextActor, nextStep, phaseOf } from '@/ui/workflow'
 import { TicketDiagnostics } from '@/ui/Technical'
-import { ManualForm } from '@/ui/ManualForm'
+import { TicketAuthorComposer } from '@/ui/ManualForm'
 import { ServiceReply } from '@/ui/ServiceReply'
 import { DecisionForm } from './DispatcherDecision'
 import { TicketThread, Audit } from './TicketTimeline'
@@ -51,15 +50,7 @@ export function TicketDetail({
   const detail = useResource<Detail | null>(id, () => api('detail', { id }), null)
   const op = useOperation()
   const [optimistic, setOptimistic] = useState<Detail | null>(null)
-  const [note, setNote] = useState('')
-  const [formOpen, setFormOpen] = useState(false)
-  const [typedEdits, setTypedEdits] = useState<{ id: string; values: Record<string, string> }>({
-    id: '',
-    values: {},
-  })
   const supplementAttempt = useRef<{ text: string; key: string; revision: number } | null>(null)
-  const [dispatchText, setDispatchText] = useState('')
-  const [replyEvent, setReplyEvent] = useState(eventCode)
   const t =
     optimistic && (!detail.data || optimistic.history.length > detail.data.history.length)
       ? optimistic
@@ -74,15 +65,16 @@ export function TicketDetail({
   }, [currentPhase, changed])
   const update = (next: Detail) => {
     setOptimistic(next)
-    setNote('')
-    setTypedEdits({ id: '', values: {} })
-    setFormOpen(false)
     detail.refresh()
     changed()
   }
   const act = (send: () => Promise<Detail>) => void op.run(async () => update(await send()))
-  const decide = (route: Route, note: string) =>
-    t && act(() => api('decide', { id, route, note, expectedVersion: t.decisionVersion }))
+  const decide = (route: Route, note: string, expectedVersion: number, onSent: () => void) =>
+    void op.run(async () => {
+      const next = await api('decide', { id, route, note, expectedVersion })
+      onSent()
+      update(next)
+    })
   const owner = actor.role === 'admin' && t?.author === actor.id
   const reviewing = actor.role === 'dispatcher' && t?.status === 'review'
   const canTake =
@@ -90,30 +82,28 @@ export function TicketDetail({
     (!t.dispatcherClaimed ||
       t.status === 'requested_info' ||
       (t.status === 'queued' && !t.attempts))
-  const canHand =
-    t &&
-    !t.manual &&
-    (['registered', 'review'].includes(t.status) || (t.status === 'queued' && !t.attempts))
   const supplement =
     !!t?.currentQuestion && (t.status === 'delivered' || t.status === 'in_progress')
-  const answer = (text: string) => {
+  const answer = (text: string, onSent: () => void) => {
     if (!t) return
-    if (!supplement)
-      return act(() => api('clarify', { id, text, expectedVersion: t.decisionVersion }))
-    const revision = t.history.filter((h) => h.status === 'question_sent').length
-    const old = supplementAttempt.current
-    const attempt =
-      old?.revision === revision && old.text === text ? old : { text, revision, key: eventCode() }
-    supplementAttempt.current = attempt
-    return act(() => api('supplement', { id, ...attempt }))
+    void op.run(async () => {
+      let next: Detail
+      if (supplement) {
+        const revision = t.history.filter((h) => h.status === 'question_sent').length
+        const old = supplementAttempt.current
+        const attempt =
+          old?.revision === revision && old.text === text
+            ? old
+            : { text, revision, key: eventCode() }
+        supplementAttempt.current = attempt
+        next = await api('supplement', { id, ...attempt })
+      } else {
+        next = await api('clarify', { id, text, expectedVersion: t.decisionVersion })
+      }
+      onSent()
+      update(next)
+    })
   }
-  const authorTurn = owner && !op.busy && (t?.status === 'requested_info' || supplement)
-  const firstAnalysisPaused =
-    owner &&
-    t?.status === 'registered' &&
-    currentPhase === 'agent_unavailable' &&
-    !t.history.some((entry) => entry.status === 'author_replied')
-  const formAvailable = authorTurn || (!op.busy && firstAnalysisPaused)
   return (
     <div className="wb-stack">
       <button type="button" className="wb-back" onClick={back}>
@@ -132,7 +122,8 @@ export function TicketDetail({
             <div className="tk-scope">
               <Building2 size={14} />
               {t.clinic}
-              {t.route && <> · Служба «{t.route}»</>}
+              {t.requestedService && <span>Запрошен отдел: {t.requestedService}</span>}
+              {t.route && <span>Назначен отдел: {t.route}</span>}
             </div>
             <TicketThread t={t} actor={actor} />
             <div className="tk-turn" data-current-phase={phaseOf(t)} aria-live="polite">
@@ -177,106 +168,28 @@ export function TicketDetail({
                 </p>
               )}
             </div>
-            {reviewing && (
+            {actor.role === 'dispatcher' && (
               <DecisionForm
-                key={t.id + ':' + t.decisionVersion}
+                key={t.id}
                 t={t}
                 busy={op.busy}
                 decide={decide}
+                reply={(text, eventId, onSent) =>
+                  void op.run(async () => {
+                    const next = await api('dispatcherReply', { id: t.id, eventId, text })
+                    onSent()
+                    update(next)
+                  })
+                }
               />
             )}
-            {actor.role === 'dispatcher' && (reviewing || t.dispatcherClaimed) && (
-              <form
-                className="tk-compose"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  if (!dispatchText.trim() || op.busy) return
-                  void op.run(async () => {
-                    const result = await api('dispatcherReply', {
-                      id: t.id,
-                      eventId: replyEvent,
-                      text: dispatchText.trim(),
-                    })
-                    setDispatchText('')
-                    setReplyEvent(eventCode())
-                    update(result)
-                  })
-                }}
-              >
-                <label className="wb-field">
-                  Сообщение диспетчера
-                  <Textarea
-                    className="wb-textarea small"
-                    maxLength={2000}
-                    value={dispatchText}
-                    disabled={op.busy}
-                    onChange={(e) => {
-                      setDispatchText(e.target.value)
-                      setReplyEvent(eventCode())
-                    }}
-                  />
-                </label>
-                <div>
-                  <Button
-                    className="wb-primary"
-                    type="submit"
-                    disabled={op.busy || !dispatchText.trim()}
-                  >
-                    <Send size={15} />
-                    Отправить сообщение
-                  </Button>
-                </div>
-              </form>
-            )}
-            {authorTurn && !formOpen && (
-              <form
-                className="tk-compose"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  if (note.trim() && !op.busy) answer(note.trim())
-                }}
-              >
-                <label className="wb-field">
-                  Ответ по заявке
-                  <Textarea
-                    aria-label="Ответ по заявке"
-                    className="wb-textarea small"
-                    maxLength={2000}
-                    disabled={op.busy}
-                    placeholder="Напишите ответ…"
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                  />
-                </label>
-                <div>
-                  <Button className="wb-primary" type="submit" disabled={op.busy || !note.trim()}>
-                    <Send size={15} />
-                    Отправить ответ
-                  </Button>
-                </div>
-              </form>
-            )}
-            {formAvailable && (
+            {owner && (
               <div className="tk-manual-options">
-                <ManualForm
-                  kind="ticket"
-                  supplement={supplement}
-                  agentTemplate={t.template}
-                  onAgentSubmit={
-                    supplement || (t.status === 'requested_info' && !t.agentPaused && !t.manual)
-                      ? answer
-                      : undefined
-                  }
-                  agentBusy={op.busy}
-                  initialAnswers={typedEdits.values}
-                  initialTemplateId={typedEdits.id}
-                  revisionKey={t.status + ':' + (t.currentQuestion || '')}
-                  onAnswersChange={(id, values) => setTypedEdits({ id, values })}
-                  id={t.id}
-                  autoOpen={!!t.agentPaused || firstAnalysisPaused}
-                  initialText={note}
-                  onTextChange={setNote}
-                  onOpenChange={setFormOpen}
+                <TicketAuthorComposer
+                  key={t.id}
+                  ticket={t}
+                  busy={op.busy}
+                  onAnswer={answer}
                   onDone={update}
                 />
               </div>
@@ -295,24 +208,10 @@ export function TicketDetail({
                 </Button>
               </div>
             )}
-            {owner && canHand && (
-              <div className="tk-footer">
-                <Button
-                  type="button"
-                  className="wb-light"
-                  variant="outline"
-                  disabled={op.busy}
-                  onClick={() => act(() => api('manual', { id }))}
-                >
-                  <Headset size={15} />
-                  Передать диспетчеру
-                </Button>
-              </div>
-            )}
             {actor.role === 'service' &&
               actor.department === t.route &&
               ['delivered', 'in_progress'].includes(t.status) && (
-                <ServiceReply ticket={t} onDone={update} />
+                <ServiceReply key={t.id} ticket={t} onDone={update} />
               )}
             {op.error && <Alert>{op.error}</Alert>}
           </section>

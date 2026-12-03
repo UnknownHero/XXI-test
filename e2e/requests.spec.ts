@@ -19,6 +19,7 @@ async function preset(page: Page, id: string) {
 }
 const nav = (p: Page, name: string) =>
   p.getByRole('navigation').getByRole('button', { name, exact: true }).click()
+const dispatcherAction = (page: Page) => page.getByRole('combobox', { name: 'Действие', exact: true })
 const currentPhase = (page: Page) => page.locator('main .wb-status[data-phase]').first()
 const event = (page: Page, phase: string) => page.locator(`[data-history-phase="${phase}"]`)
 const ticketRow = (p: Page, number: string) =>
@@ -28,12 +29,26 @@ const queueTicket = (page: Page, table: string, number: string) =>
     .getByRole('table', { name: table, exact: true })
     .getByRole('row')
     .filter({ has: page.getByRole('button', { name: number, exact: true }) })
+async function answerAsAuthor(page: Page, text: string, recipient: 'agent' | 'dispatcher') {
+  const form = page.getByRole('form', { name: 'Сообщение автора' })
+  await form.getByRole('combobox', { name: 'Кому' }).selectOption(recipient)
+  await form.getByRole('combobox', { name: 'Шаблон формы' }).selectOption('')
+  await form.getByRole('textbox', { name: 'Описание или дополнение' }).fill(text)
+  const submit = recipient === 'agent' ? 'Отправить помощнику' : 'Передать диспетчеру'
+  await form.getByRole('button', { name: submit, exact: true }).click()
+}
+async function advanceService(page: Page, step: 'Принять в работу' | 'Завершить задачу') {
+  const form = page.getByRole('form', { name: 'Ответ назначенной службы' })
+  await form.getByRole('combobox', { name: 'Действие' }).selectOption({ label: step })
+  await expect(form.getByRole('button')).toHaveCount(1)
+  await form.getByRole('button', { name: step, exact: true }).click()
+}
 async function finishAs(page: Page, number: string, worker: RegExp, owner: RegExp) {
   await login(page, 'Исполнитель', worker)
   await ticketRow(page, number).click()
-  await page.getByRole('button', { name: 'Принять в работу' }).click()
+  await advanceService(page, 'Принять в работу')
   await expect(currentPhase(page)).toHaveText('В работе')
-  await page.getByRole('button', { name: 'Завершить задачу' }).click()
+  await advanceService(page, 'Завершить задачу')
   await expect(currentPhase(page)).toHaveText('Завершена')
   await login(page, 'Администратор', owner)
   await ticketRow(page, number).click()
@@ -157,8 +172,8 @@ test('E01 · квитанция при отказе, повтор события
   await expect(ticketRow(page, id)).toHaveCount(0)
   await login(page, 'Исполнитель', /Павел/)
   await ticketRow(page, id).click()
-  await page.getByRole('button', { name: 'Принять в работу' }).click()
-  await page.getByRole('button', { name: 'Завершить задачу' }).click()
+  await advanceService(page, 'Принять в работу')
+  await advanceService(page, 'Завершить задачу')
   await expect(currentPhase(page)).toHaveText('Завершена')
   await expect(event(page, 'delivered')).toHaveCount(1)
   await expect(event(page, 'service_wait')).toHaveText(/Ждёт исполнителя/)
@@ -173,7 +188,7 @@ test('E01 · квитанция при отказе, повтор события
     page.getByRole('log').locator('[data-history-phase="dispatcher_replied"]'),
   ).toContainText('Итог обслуживания проверен.')
   await expect(currentPhase(page)).toHaveText('Завершена')
-  await expect(page.getByRole('combobox', { name: 'Маршрут' })).toHaveCount(0)
+  await expect(dispatcherAction(page)).toHaveCount(0)
 })
 test('E02 и E03 · маршруты, уточнение и потеря HTTP-подтверждения', async ({ page }) => {
   await login(page, 'Администратор', /Ирина/)
@@ -216,10 +231,8 @@ test('E02 и E03 · маршруты, уточнение и потеря HTTP-п
     'Диспетчер',
   )
   await expect(page.getByText(question, { exact: true }).first()).toBeVisible()
-  await page
-    .getByRole('textbox', { name: 'Ответ по заявке' })
-    .fill('В кабинете 12 не работает принтер')
-  await page.getByRole('button', { name: 'Отправить ответ' }).click()
+  await answerAsAuthor(page, 'В кабинете 12 не работает принтер', 'agent')
+  await expect(event(page, 'author_replied')).toContainText('В кабинете 12 не работает принтер')
   await login(page, 'Диспетчер', /Елена/)
   await ticketRow(page, vagueNumber).click()
   await expect(page.getByRole('button', { name: 'Отправить в службу · ИТ' })).toBeVisible()
@@ -244,8 +257,7 @@ test('Ответ «Не знаю» и два вида работ: Елена в�
   }
   const vague = await submit(/Анна/, 'В кабинете опять проблема')
   await page.getByRole('button', { name: 'Открыть карточку' }).click()
-  await page.getByLabel('Ответ по заявке', { exact: true }).fill('Не знаю')
-  await page.getByRole('button', { name: 'Отправить ответ' }).click()
+  await answerAsAuthor(page, 'Не знаю', 'agent')
   await expect(event(page, 'author_replied')).toContainText('Не знаю')
   const mixed = await submit(/Ирина/, 'Протёк кран и не работает компьютер')
   await login(page, 'Диспетчер', /Елена/)
@@ -256,7 +268,7 @@ test('Ответ «Не знаю» и два вида работ: Елена в�
     await ticketRow(page, number).click()
     await expect(currentPhase(page)).toHaveText('Ждёт подтверждения маршрута')
     await expect(event(page, 'route_confirmed')).toHaveCount(0)
-    await page.getByRole('combobox', { name: 'Маршрут' }).selectOption(service)
+    await dispatcherAction(page).selectOption(service)
     await page.getByLabel('Комментарий к решению').fill(finding)
     await page.getByRole('button', { name: 'Отправить в службу · ' + service }).click()
     await expect(event(page, 'route_confirmed')).toContainText(finding)
@@ -280,28 +292,31 @@ test('Диспетчер сразу выбирает действие по пе�
   await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(0)
   await login(page, 'Диспетчер', /Елена/)
   await ticketRow(page, number).click()
-  await expect(page.getByRole('combobox', { name: 'Маршрут' })).toBeVisible()
+  const action = dispatcherAction(page)
+  const decision = page.locator('form').filter({ has: action })
   await expect(button('Взять в работу')).toHaveCount(0)
-  const route = page.getByRole('combobox', { name: 'Маршрут' })
-  await route.selectOption('Уточнение')
-  await page.getByLabel('Вопрос автору').fill('В каком кабинете стоит стол?')
-  await button('Отправить вопрос').click()
+  await action.selectOption({ label: 'Оставить сообщение' })
+  await decision.getByRole('textbox', { name: 'Сообщение диспетчера' }).fill('Уточняю детали.')
+  await decision.getByRole('button', { name: 'Отправить сообщение' }).click()
+  await expect(log.locator('[data-history-phase="dispatcher_replied"]')).toContainText('Уточняю детали.')
+  await action.selectOption('Уточнение')
+  await decision.getByRole('textbox', { name: 'Вопрос автору' }).fill('В каком кабинете стоит стол?')
+  await decision.getByRole('button', { name: 'Отправить вопрос' }).click()
   await expect(log.locator('[data-history-phase="question_sent"]')).toContainText(
     'В каком кабинете стоит стол?',
   )
-  await expect(page.getByRole('combobox', { name: 'Маршрут' })).toHaveCount(0)
+  await expect(action).toHaveCount(0)
   await login(page, 'Администратор', /Анна/)
   await ticketRow(page, number).click()
-  await page.getByLabel('Ответ по заявке').fill('Кабинет 24, у окна.')
-  await button('Отправить ответ').click()
+  await answerAsAuthor(page, 'Кабинет 24, у окна.', 'dispatcher')
   await expect(log.locator('[data-history-phase="author_replied"]')).toContainText(
     'Кабинет 24, у окна.',
   )
   await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(0)
   await login(page, 'Диспетчер', /Елена/)
   await ticketRow(page, number).click()
-  await route.selectOption('Эксплуатация')
-  await button('Отправить в службу · Эксплуатация').click()
+  await action.selectOption('Эксплуатация')
+  await decision.getByRole('button', { name: 'Отправить в службу · Эксплуатация' }).click()
   await expect(log.locator('[data-history-phase="route_confirmed"]')).toContainText('Эксплуатация')
 })
 

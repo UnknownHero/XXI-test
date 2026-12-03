@@ -5,8 +5,16 @@ import { integrationKeys } from './migrations/003-integration-keys.ts'
 
 import { dispatchLedger } from './migrations/004-dispatch-ledger.ts'
 
+import { requestedService } from './migrations/005-requested-service.ts'
+
 // Append migrations in release order. The SQLite header stores the applied count.
-const migrations = [ticketLedger, workflowSupport, integrationKeys, dispatchLedger]
+const migrations = [
+  ticketLedger,
+  workflowSupport,
+  integrationKeys,
+  dispatchLedger,
+  requestedService,
+]
 export const schemaVersion = migrations.length
 
 function currentVersion(db: DatabaseSync) {

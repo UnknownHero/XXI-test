@@ -1,3 +1,4 @@
+import type { Service } from './domain/ticket.ts'
 import { registerChatTicket } from './features/intake/requests.ts'
 import { EngineError, requireActor, ticketDetail } from './engine/api'
 import { remember, transaction } from './engine/db'
@@ -51,19 +52,23 @@ export function takeOverTicket(actorId: string, id: string) {
       'manual_review',
       claimManual
         ? 'Диспетчер выбирает дальнейшее действие.'
-        : actor.name + ' передал(а) заявку на ручную проверку диспетчеру.',
+        : actor.name +
+            ' передал(а) заявку на ручную проверку диспетчеру.' +
+            (ticket.requestedService ? ' Запрошен отдел: ' + ticket.requestedService : ''),
     )
     return ticketDetail(actorId, id)
   })
 }
 
-export function takeOverChat(actorId: string, id: string) {
+export function takeOverChat(actorId: string, id: string, requestedService: Service | null = null) {
   const actor = requireActor(actorId)
   if (actor.role === 'service') throw new EngineError(403, 'Диалог доступен автору и диспетчеру.')
   return transaction(() => {
     const chat = manualReview.visibleChat(id, actor)
     if (!chat) throw new EngineError(404, 'Диалог не найден.')
-    if (chat.ticketId) return takeOverTicket(actorId, chat.ticketId)
+    // A stale draft claim may arrive after handoff or routing. Only a ticket-level
+    // command may take over an already registered ticket.
+    if (chat.ticketId) return ticketDetail(actorId, chat.ticketId)
     const messages = manualReview.userMessages(id)
     if (!messages.length) throw new EngineError(409, 'Сначала опишите проблему в диалоге.')
     const content = messages.join('\n')
@@ -80,6 +85,7 @@ export function takeOverChat(actorId: string, id: string) {
       text,
       registeredBy: actor.id,
     })
+    if (requestedService !== null) manualReview.requestService(ticket.id, requestedService)
     manualReview.closeTurn(
       id,
       'Заявка ' + ticket.number + ' передана диспетчеру для ручной проверки.',

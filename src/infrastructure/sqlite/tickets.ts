@@ -83,7 +83,7 @@ export function ticketDetail(
 export function transcript(chatId: string, ticketId: string | null, number: string): ChatMessage[] {
   const rows = getDb()
     .prepare(
-      `SELECT m.role,m.text,m.at,s.source,s.model FROM chat_messages m
+      `SELECT m.role,m.text,m.at,m.event_key,s.source,s.model FROM chat_messages m
     LEFT JOIN chat_message_sources s ON s.seq=m.seq WHERE m.chat_id=? ORDER BY m.seq`,
     )
     .all(chatId)
@@ -91,7 +91,13 @@ export function transcript(chatId: string, ticketId: string | null, number: stri
     const row = messageRow.parse(record)
     let text = row.text
     const at = row.at
-    if (row.role === 'user') return { role: 'user', text, at }
+    if (row.role === 'user')
+      return {
+        role: 'user',
+        text,
+        at,
+        ...(row.event_key !== null ? { messageId: row.event_key } : {}),
+      }
     const system = index === 0 || (ticketId !== null && index === rows.length - 1)
     const source = row.source ?? (system ? 'system' : 'fixture')
     if (ticketId && source === 'system' && index === rows.length - 1) {

@@ -1,0 +1,6 @@
+Running 1 test using 1 worker
+
+  ✓  1 e2e/full-initial.live.spec.ts:2:1 › Pi автоматически доставляет новый полный заказ в первой реплике (11.8s)
+[WebServer] Stopping server gracefully (5s)... Press Ctrl+C again to force close.[WebServer] Server closed successfully.
+[WebServer] 
+  1 passed (14.9s)

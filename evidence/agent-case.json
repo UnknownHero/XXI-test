@@ -1,0 +1,33 @@
+{
+  "number": "E04",
+  "description": "Учебный пример, регистрация и автоматическая доставка в ИТ",
+  "route": "ИТ",
+  "phase": "service_wait",
+  "autoDecision": "Автодиспетчер назначил службу «ИТ». Принтер не печатает; это относится к ИТ.",
+  "wallMs": 5416,
+  "tokens": 670,
+  "apiEstimateUsd": 0.0000882,
+  "apiEstimateRub": 0.00732435732,
+  "manualMinutes": 10,
+  "hourlyRub": 600,
+  "manualEstimateRub": 100,
+  "differenceRub": 99.99267564268,
+  "priceDate": "03.12.2026",
+  "usdRub": 83.0426,
+  "turns": [
+    {
+      "model": "gpt-6-luna",
+      "thinking": "medium",
+      "outcome": "accepted",
+      "usage": {
+        "input": 617,
+        "output": 53,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 670
+      },
+      "durationMs": 5346,
+      "noTools": true
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+[WebServer] (node:92012) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:92013) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:92014) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:92013) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+[WebServer] (node:92012) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+
+Running 1 test using 1 worker
+
+(node:92073) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 e2e/routing.spec.ts:4:1 › Изменение условий · ИТ обслуживает ИБП у стойки; смешанный запрос требует уточнения (5ms)
+
+
+  1) e2e/routing.spec.ts:4:1 › Изменение условий · ИТ обслуживает ИБП у стойки; смешанный запрос требует уточнения 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "ИТ"
+    Received: "Уточнение"
+
+      3 |
+      4 | test('Изменение условий · ИТ обслуживает ИБП у стойки; смешанный запрос требует уточнения', () => {
+    > 5 |   expect(suggest('ИБП пищит у стойки').route).toBe('ИТ')
+        |                                               ^
+      6 |   expect(suggest('У стойки пищит ИБП и протекает кран').route).toBe('Уточнение')
+      7 |   expect(suggest('Не печатает принтер регистратуры').route).toBe('ИТ')
+      8 |   expect(suggest('Протекает кран в подсобке').route).toBe('Эксплуатация')
+        at e2e/routing.spec.ts:5:47
+
+    Error Context: test-results-routing/routing-Изменение-условий--68010-ый-запрос-требует-уточнения/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-routing/routing-Изменение-условий--68010-ый-запрос-требует-уточнения/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results-routing/routing-Изменение-условий--68010-ый-запрос-требует-уточнения/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    e2e/routing.spec.ts:4:1 › Изменение условий · ИТ обслуживает ИБП у стойки; смешанный запрос требует уточнения 

@@ -1,0 +1,133 @@
+.tc-stack {
+  display: grid;
+  gap: 18px;
+}
+.tc-setting,
+.tc-form,
+.tc-metrics,
+.tc-note,
+.tc-diag-body {
+  margin: 0;
+  padding: 16px 22px;
+}
+.tc-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+}
+.tc-setting p,
+.tc-call p,
+.tc-note {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--soft);
+}
+.tc-note a {
+  color: var(--teal);
+  text-decoration: underline;
+}
+.tc-switch {
+  white-space: nowrap;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.tc-switch[aria-checked='true'] {
+  color: #14563f;
+  background: #e8f4ec;
+  border-color: #accdbb;
+}
+.tc-switch:focus-visible,
+.tc-collapse summary:focus-visible {
+  outline: 2px solid var(--teal);
+}
+.tc-form {
+  display: flex;
+  gap: 14px;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.tc-form label {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  max-width: 250px;
+}
+.tc-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 10px;
+}
+.tc-metric {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 12px;
+  background: var(--paper);
+}
+.tc-metric dt {
+  font-size: 12px;
+  color: var(--soft);
+}
+.tc-metric dd {
+  font-size: 20px;
+  font-weight: 650;
+  margin: 5px 0 0;
+}
+.tc-collapse {
+  margin-top: 16px;
+}
+.tc-collapse summary {
+  cursor: pointer;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 16px 20px;
+  font-weight: 600;
+  list-style: none;
+}
+.tc-collapse summary::-webkit-details-marker {
+  display: none;
+}
+.tc-collapse summary svg:last-child {
+  margin-left: auto;
+}
+.tc-collapse[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.tc-diag-body {
+  border-top: 1px solid var(--line);
+}
+.tc-diag-body .tc-metrics,
+.tc-diag-body .tc-note {
+  padding: 10px 0;
+}
+.tc-call {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.tc-call header {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.tc-call header span {
+  font-size: 12px;
+  color: var(--soft);
+}
+.tc-turn {
+  margin: 9px 0 0 4px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  font-size: 13px;
+}
+
+.tc-prompt { margin: 10px 0; min-width: 0 }
+.tc-prompt summary { cursor: pointer; color: var(--primary); font-weight: 600 }
+.tc-prompt pre { max-height: 23rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 12px; background: #f3f6f7; border-radius: 6px; font-size: .79rem; line-height: 1.5 }
+.tc-prompt strong { display: block; margin-top: 12px }
+.tc-call, .tc-turn { min-width: 0 }
+.tc-activity { list-style: disc; margin: .5rem 0 0 1.15rem; line-height: 1.65 }
+.tc-activity time { font-variant-numeric: tabular-nums }

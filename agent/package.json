@@ -1,0 +1,9 @@
+{
+  "name": "clinic-desk-pi-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node server.mjs", "test": "node --test *.test.mjs" },
+  "dependencies": { "@earendil-works/pi-coding-agent": "1.7.0" },
+  "engines": { "node": ">=24.16" }
+}

@@ -1,0 +1,29 @@
+{
+  "source": "pi",
+  "provider": "openai-codex",
+  "model": "gpt-6-luna",
+  "thinking": "medium",
+  "providerThinking": "medium",
+  "responseModel": "gpt-6-luna",
+  "api": "openai-codex-responses",
+  "usage": {
+    "input": 615,
+    "output": 118,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "totalTokens": 733
+  },
+  "noTools": true,
+  "durationMs": 5635,
+  "receipt": "68198b329ca4dab784c8",
+  "modelTurns": 1,
+  "requestUsage": {
+    "input": 615,
+    "output": 118,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "totalTokens": 733
+  },
+  "at": "2026-12-03T10:52:03.244Z",
+  "kind": "route"
+}

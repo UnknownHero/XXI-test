@@ -1,0 +1,265 @@
+.tk-thread {
+  overflow: hidden;
+}
+.tk-scope,
+.tk-footer,
+.tk-compose,
+.tk-turn {
+  padding: 0.8rem 1.3rem;
+}
+.tk-scope,
+.tk-actions,
+.tk-footer,
+.tk-compose h3,
+.tk-audit summary {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.tk-scope {
+  color: var(--soft);
+  font-size: 0.8rem;
+  border-bottom: 1px solid var(--line);
+  padding-block: 0.55rem;
+}
+.tk-log {
+  max-height: min(63vh, 42rem);
+  min-height: 12rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1.1rem 1.3rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  background: #f8faf9;
+  scrollbar-gutter: stable;
+}
+.tk-log:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: -2px;
+}
+.tk-row {
+  display: flex;
+  align-items: flex-start;
+}
+.tk-row.tk-mine {
+  justify-content: flex-end;
+}
+.tk-balloon {
+  max-width: min(86%, 46rem);
+  min-width: 0;
+  border: 1px solid #d5e0dc;
+  border-radius: 0.9rem 0.9rem 0.9rem 0.2rem;
+  background: white;
+  padding: 0.65rem 0.85rem;
+  color: #233c34;
+  overflow-wrap: anywhere;
+}
+.tk-mine .tk-balloon {
+  background: #e2f0ea;
+  border-color: #ccdfd5;
+  border-radius: 0.9rem 0.9rem 0.2rem 0.9rem;
+}
+.tk-balloon header,
+.tk-audit li > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+  justify-content: space-between;
+}
+.tk-balloon header strong,
+.tk-balloon > b {
+  font-size: 0.78rem;
+  color: #2e5848;
+}
+.tk-balloon header {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  margin-bottom: 0.22rem;
+}
+.tk-balloon p,
+.tk-event p,
+.tk-turn p,
+.tk-audit li p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.88rem;
+  line-height: 1.48;
+}
+.tk-balloon time,
+.tk-event time,
+.tk-audit time {
+  white-space: nowrap;
+  color: var(--soft);
+  font-size: 0.65rem;
+}
+.tk-recommendation {
+  border-left: 3px solid #9ab2a8;
+}
+.tk-event {
+  display: grid;
+  grid-template-columns: 0.35rem minmax(0, 1fr);
+  column-gap: 0.5rem;
+  align-self: stretch;
+  color: #526a5f;
+  font-size: 0.78rem;
+}
+.tk-event-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.6rem;
+}
+.tk-event strong {
+  font-weight: 600;
+}
+.tk-event p {
+  font-size: 0.73rem;
+  color: #687970;
+}
+.tk-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #90a69a;
+  flex: none;
+  align-self: flex-start;
+  margin-top: 0.4rem;
+}
+.tk-turn {
+  background: #edf4f1;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: 0.2rem;
+}
+.tk-turn > strong {
+  font-size: 0.78rem;
+  color: #294c3c;
+}
+.tk-turn small {
+  font-size: 0.76rem;
+  color: #5a645e;
+}
+.tk-compose {
+  display: grid;
+  gap: 0.7rem;
+}
+.tk-compose h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+.tk-actions,
+.tk-footer {
+  flex-wrap: wrap;
+}
+.tk-thread .wb-back {
+  margin: 0;
+}
+.tk-audit summary {
+  list-style: none;
+  padding: 0.9rem 1.3rem;
+  cursor: pointer;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.tk-audit summary::-webkit-details-marker {
+  display: none;
+}
+.tk-audit summary span {
+  color: var(--soft);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+.tk-audit summary svg:last-child {
+  margin-left: auto;
+}
+.tk-audit[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.tk-audit ol,
+.tk-facts {
+  margin: 0;
+  padding: 0.65rem 1.3rem 1rem;
+}
+.tk-facts {
+  display: flex;
+  gap: 1.4rem;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  font-size: 0.8rem;
+}
+.tk-facts dt {
+  color: var(--soft);
+}
+.tk-audit li {
+  border-top: 1px solid var(--line);
+  padding: 0.5rem 0;
+  list-style: none;
+  font-size: 0.79rem;
+}
+.tk-audit li small {
+  display: block;
+  color: var(--soft);
+}
+.tk-audit li p {
+  font-size: 0.78rem;
+  color: var(--soft);
+}
+@media (max-width: 680px) {
+  .tk-scope,
+  .tk-log,
+  .tk-footer,
+  .tk-compose,
+  .tk-turn,
+  .tk-audit summary,
+  .tk-facts,
+  .tk-audit ol {
+    padding-inline: 0.85rem;
+  }
+  .tk-balloon {
+    max-width: 94%;
+  }
+  .tk-balloon header {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 0.15rem 0.55rem;
+  }
+  .tk-log {
+    max-height: 56vh;
+  }
+  .tk-actions > button {
+    max-width: 100%;
+    height: auto;
+    min-height: 2.35rem;
+    white-space: normal;
+  }
+}
+
+.tk-manual-options {
+  padding: 0.35rem 1.3rem 0.8rem;
+}
+.tk-manual-options .kx-chat-form {
+  border-radius: 0.5rem;
+}
+.tk-audit summary:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: -2px;
+}
+.tk-thread > .wb-panel-heading {
+  flex-wrap: wrap;
+}
+.tk-thread > .wb-panel-heading h2 {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tk-thread > section.wb-panel {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+}

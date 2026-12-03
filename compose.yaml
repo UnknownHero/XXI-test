@@ -1,0 +1,96 @@
+name: clinic-desk
+x-app: &app
+  pull_policy: build
+  build:
+    context: .
+    target: application
+  restart: unless-stopped
+  init: true
+x-env: &env
+  DB_PATH: /data/requests.sqlite
+  QUEUE_URL: http://queue:8765
+  QUEUE_KEY: local-queue-demo
+  KNOWLEDGE_URL: http://knowledge:4191
+  KNOWLEDGE_KEY: clinic-knowledge-internal
+  AGENT_MODE: pi
+  AGENT_URL: http://agent:8787
+  AGENT_KEY: clinic-desk-internal
+  PI_MODEL: gpt-6-luna
+  PI_THINKING: medium
+services:
+  knowledge:
+    pull_policy: build
+    build:
+      context: .
+      target: knowledge
+    restart: unless-stopped
+    init: true
+    environment:
+      KNOWLEDGE_KEY: clinic-knowledge-internal
+    volumes:
+      - ./knowledge-files:/data/knowledge
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4191/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      start_period: 8s
+      start_interval: 2s
+      timeout: 4s
+      retries: 3
+  agent:
+    pull_policy: build
+    build:
+      context: .
+      target: agent
+    restart: unless-stopped
+    init: true
+    environment:
+      AGENT_KEY: clinic-desk-internal
+      PI_MODEL: gpt-6-luna
+      PI_THINKING: medium
+    volumes: [pi-account:/run/pi-auth]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      start_period: 12s
+      start_interval: 2s
+      timeout: 5s
+      retries: 3
+
+  web:
+    <<: *app
+    environment: *env
+    ports:
+      - "${DESK_BIND:-127.0.0.1}:${DESK_PORT:-4173}:3000"
+    volumes: [tickets:/data]
+  worker:
+    <<: *app
+    command: ["./node_modules/.bin/tsx", "scripts/worker.ts"]
+    environment: *env
+    volumes: [tickets:/data]
+  queue:
+    <<: *app
+    command: ["./node_modules/.bin/tsx", "scripts/queue.ts"]
+    environment:
+      QUEUE_DB_PATH: /data/queue.sqlite
+      QUEUE_PORT: "8765"
+      QUEUE_HOST: 0.0.0.0
+      QUEUE_KEY: local-queue-demo
+    volumes: [destination:/data]
+  checks:
+    profiles: [checks]
+    build:
+      context: .
+      target: checks
+    init: true
+    shm_size: 1gb
+    environment:
+      PLAYWRIGHT_HTML_OPEN: never
+      AGENT_URL: http://agent:8787
+      AGENT_KEY: clinic-desk-internal
+    volumes:
+      - ${REPORT_DIR:-./evidence/browser-report}:/app/playwright-report
+
+volumes:
+  tickets: {}
+  destination: {}
+  pi-account: {}

@@ -1,0 +1,21 @@
+{
+  "input": "В подсобке при закрытом кране под раковиной продолжает собираться лужа.",
+  "status": 200,
+  "route": "Эксплуатация",
+  "reply": "В подсобке при закрытом кране под раковиной продолжает собираться лужа. Просьба проверить сантехнику и устранить протечку.",
+  "source": "pi",
+  "provider": "openai-codex",
+  "model": "gpt-6-luna",
+  "thinking": "medium",
+  "providerThinking": "medium",
+  "responseModel": null,
+  "usage": {
+    "input": 369,
+    "output": 69,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "totalTokens": 438
+  },
+  "receipt": "8eaece87fc037f1f87ba",
+  "durationMs": 11413
+}

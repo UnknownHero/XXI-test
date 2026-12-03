@@ -1,0 +1,19 @@
+Реальная подписка Pi. Все четыре сценария проверены в Chromium.
+
+Running 4 tests using 1 worker
+
+  ✓  1 e2e/knowledge.live.spec.ts:3:1 › Pi использует Markdown шаблон шприцев, сохраняет промпт и предлагает новый материал после смены предмета (17.4s)
+  ✓  2 e2e/knowledge.live.spec.ts:59:1 › Свободное описание сохраняет известные поля и просит исправить несуществующую дату (34.4s)
+  ✘  3 e2e/pi.live.spec.ts:3:1 › Подписка ChatGPT · реальный диалог Pi, уточнение, квитанция и разбор заявки (2.2m)
+  ✓  4 e2e/responder.live.spec.ts:3:1 › Автодиспетчер в зарегистрированной заявке сам задаёт вопрос автору, затем обращается к диспетчеру по назначению (23.1s)
+[WebServer] Stopping server gracefully (5s)... Press Ctrl+C again to force close.Server closed successfully.
+[WebServer]
+
+Изменение: валидный маршрут для принтера, у которого нет шаблона, допускает пропуск пустых свойств формы. Повторный запуск после исправления:
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/pi.live.spec.ts:3:1 › Подписка ChatGPT · реальный диалог Pi, уточнение, квитанция и разбор заявки (44.4s)
+[WebServer] Stopping server gracefully (5s)... Press Ctrl+C again to force close.[WebServer] Server closed successfully.
+[WebServer] 
+  1 passed (47.3s)

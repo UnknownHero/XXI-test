@@ -25,8 +25,10 @@ test('Подписка ChatGPT · реальный диалог Pi, уточне
   const confirm = form.getByRole('button', { name: 'Зарегистрировать заявку', exact: true })
   async function sendTurn(text: string) {
     const next = await replies.count()
+    const mode = form.getByLabel('Способ ответа', { exact: true })
+    if (await mode.isVisible()) await mode.selectOption('text')
     await composer.fill(text)
-    await form.getByRole('button', { name: 'Отправить помощнику' }).click()
+    await form.getByRole('button', { name: 'Отправить', exact: true }).click()
     await awaitTurn(replies.nth(next))
   }
   await sendTurn('У нас что-то случилось.')

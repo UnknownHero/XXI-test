@@ -36,6 +36,8 @@ export interface KnowledgeCard extends KnowledgeInput {
 export interface ChatTemplate extends KnowledgeInput {
   id: string
   status: KnowledgeCard['status']
+  assignedQuestion?: number
+  version?: number
   answers?: Record<string, string>
   errors?: Record<string, string>
   missingFields: string[]

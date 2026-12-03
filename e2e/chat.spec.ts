@@ -18,23 +18,19 @@ test('Диалог резервирует номер, появляется в м
   const row = page.locator('button[data-number="' + number + '"]')
   const issue = 'В кабинете опять проблема.'
   await expect(recipient).toHaveValue('agent')
-  for (const [department, label] of [
-    ['ИТ', 'Запросить ИТ'],
-    ['Эксплуатация', 'Запросить Эксплуатацию'],
-  ]) {
+  const send = form.getByRole('button', { name: 'Отправить', exact: true })
+  for (const department of ['ИТ', 'Эксплуатация']) {
     await recipient.selectOption(department)
-    await expect(form.getByRole('button', { name: label, exact: true })).toBeVisible()
+    await expect(send).toBeVisible()
   }
   await recipient.selectOption('agent')
   await composer.fill(issue)
-  await form.getByRole('button', { name: 'Отправить помощнику', exact: true }).click()
+  await send.click()
   await expect(page.getByRole('log')).toContainText('Что именно произошло?')
-  await expect(
-    form.getByRole('button', { name: 'Отправить помощнику', exact: true }),
-  ).toBeDisabled()
+  await expect(send).toBeDisabled()
   const more = 'В кабинете 12 монитор погас при включении.'
   await composer.fill(more)
-  await form.getByRole('button', { name: 'Отправить помощнику', exact: true }).click()
+  await send.click()
   const register = form.getByRole('button', { name: 'Зарегистрировать заявку', exact: true })
   await expect(register).toBeEnabled()
   await expect(form.locator('[type="submit"]')).toHaveCount(1)
@@ -55,7 +51,7 @@ test('Диалог резервирует номер, появляется в м
   await expect(page.getByRole('heading', { name: 'Карточка заявки' })).toBeVisible()
   await expect(page.getByRole('form', { name: 'Сообщение автора' })).toHaveCount(0)
   await expect(page.locator(`.tk-thread ~ .reply-card[data-composer-for="${number}"]`)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /^Отправить в службу · / })).toHaveCount(0)
+  await expect(send).toHaveCount(0)
   await page.getByText('Техническая диагностика', { exact: true }).click()
   await expect(page.locator('.tc-diag-body')).toBeVisible()
   await button('Сменить сотрудника').click()

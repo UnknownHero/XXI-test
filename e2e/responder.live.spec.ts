@@ -24,8 +24,9 @@ test('Автодиспетчер в зарегистрированной зая�
   })
   const answer =
     'Нужно 120 стерильных одноразовых трёхкомпонентных шприцев 5 мл. Поставка 15 декабря 2026 года в процедурный кабинет 11 МХЦ.'
+  await form.getByLabel('Способ ответа', { exact: true }).selectOption('text')
   await composer.fill(answer)
-  await form.getByRole('button', { name: 'Отправить помощнику' }).click()
+  await form.getByRole('button', { name: 'Отправить', exact: true }).click()
   await expect(log).toContainText(answer)
   await expect(page.locator('main [data-phase="service_wait"]').first()).toBeVisible({ timeout: 110_000 })
   await expect(page.locator('[data-history-phase="route_confirmed"]')).toContainText('Эксплуатация')

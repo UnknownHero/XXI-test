@@ -36,6 +36,7 @@ const ticketRow = receiptRow.extend({
   dispatcherClaimed: sqliteFlag,
   suggestedResponder: z.enum(responders).nullable(),
   template: storedTemplateSchema,
+  questionRevision: z.int().nullable(),
   nextAttemptAt: maybeText,
   attempts: z.int().nonnegative(),
   lastError: maybeText,
@@ -43,7 +44,16 @@ const ticketRow = receiptRow.extend({
 })
 
 export function readTicket(row: unknown, agentPaused: boolean): Ticket {
-  return { ...ticketRow.parse(row), agentPaused }
+  const { questionRevision, template, ...ticket } = ticketRow.parse(row)
+  const dispatcherQuestion =
+    ticket.status === 'requested_info' &&
+    ticket.decidedBy !== 'auto' &&
+    (questionRevision !== null || ticket.decidedBy !== null)
+  // A dispatcher assignment belongs to one history event, not to the ticket as a whole.
+  const visible = dispatcherQuestion
+    ? template?.version !== undefined && template.assignedQuestion === questionRevision
+    : template?.assignedQuestion === undefined
+  return { ...ticket, questionRevision, template: visible ? template : null, agentPaused }
 }
 
 export const historyRow = z.object({

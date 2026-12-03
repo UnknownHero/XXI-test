@@ -1,15 +1,19 @@
 import { z } from 'zod'
+import type { ChatTemplate } from '../../../domain/knowledge.ts'
 import type { FormTarget, PartialDraft } from '../../../domain/forms.ts'
 import { getDb, writeConnection } from '../connection.ts'
 import { append } from '../conversations.ts'
 
 const draftSchema = z.object({
   cardId: z.string(),
-  version: z.int(),
+  version: z.int().nullable(),
   answers: z.record(z.string(), z.string()),
   errors: z.record(z.string(), z.string()),
 }) satisfies z.ZodType<PartialDraft>
 export const forms = {
+  lacksTicketSnapshot(id: string) {
+    return !!getDb().prepare('SELECT 1 FROM tickets WHERE id=? AND fieldState IS NULL').get(id)
+  },
   questionRevision(id: string) {
     return Number(
       getDb()
@@ -43,6 +47,15 @@ export const forms = {
   },
   appendMessage(id: string, body: string, messageId?: string) {
     append(id, 'user', body, messageId, undefined, undefined, 'dispatcher')
+  },
+  saveTemplate(target: FormTarget, template: ChatTemplate) {
+    writeConnection()
+      .prepare(
+        target.kind === 'chat'
+          ? 'UPDATE chat_knowledge SET template=? WHERE chat_id=?'
+          : 'UPDATE tickets SET fieldState=? WHERE id=?',
+      )
+      .run(JSON.stringify(template), target.id)
   },
   stopAnalysis(id: string) {
     writeConnection()

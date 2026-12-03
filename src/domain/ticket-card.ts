@@ -21,6 +21,8 @@ export interface Ticket {
   dispatcherClaimed: boolean
   agentPaused: boolean
   currentQuestion: string | null
+  /** History event for this open question (not its possibly repeated wording). */
+  questionRevision: number | null
   nextAttemptAt: string | null
   suggestionSource: string | null
   suggestion: Route | null

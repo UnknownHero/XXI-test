@@ -4,6 +4,7 @@ import { listInbox } from '../../infrastructure/sqlite/inbox.ts'
 import { report } from '../../infrastructure/sqlite/report.ts'
 import { reserveEventId, submitTicketForm } from '../../features/intake/requests.ts'
 import { delegateToAgent } from '../../features/dispatch/delegate-to-agent.ts'
+import { askWithForm } from '../../features/dispatch/ask-with-form.ts'
 import { decide } from '../../features/dispatch/decision.ts'
 import { advance, clarify } from '../../features/tickets/lifecycle.ts'
 import { dispatcherReply } from '../../manual.ts'
@@ -17,7 +18,7 @@ import {
   storableText,
 } from '../../domain/request-contract.ts'
 import { piReady, visibleAvailability } from '../agent-availability.ts'
-import { byId, employeeCommand, identifier, noFields } from '../command-input.ts'
+import { byId, dispatcherCommand, employeeCommand, identifier, noFields } from '../command-input.ts'
 
 const text = z.string().max(4000)
 const version = z.int().nonnegative()
@@ -50,6 +51,14 @@ export const requestCommands = {
   ),
   decide: employeeCommand(decisionInput.safeExtend({ id: identifier }), (actor, p) =>
     decide(actor.id, p.id, p.route, p.note, p.expectedVersion),
+  ),
+  askWithForm: dispatcherCommand(
+    byId.extend({
+      templateId: identifier,
+      templateVersion: z.int().positive(),
+      expectedVersion: version,
+    }),
+    (actor, input) => askWithForm(actor.id, input),
   ),
   delegateToAgent: employeeCommand(
     byId.extend({

@@ -22,6 +22,8 @@ export const chatTemplateSchema = z.object({
   fields: z.array(z.string()),
   missingFields: z.array(z.string()),
   fieldSpecs: z.array(fieldSpecSchema).optional(),
+  assignedQuestion: z.int().positive().optional(),
+  version: z.int().positive().optional(),
   answers: textAnswers.optional(),
   errors: textAnswers.optional(),
 }) satisfies z.ZodType<ChatTemplate>

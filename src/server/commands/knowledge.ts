@@ -3,6 +3,7 @@ import {
   createKnowledge,
   deleteKnowledge,
   listKnowledge,
+  listPublishedKnowledge,
   updateKnowledge,
   verifyKnowledge,
 } from '../../knowledge-client'
@@ -17,6 +18,9 @@ const card = z.strictObject({
   fieldSpecs: z.array(fieldSpecSchema).min(1).max(12).optional(),
 })
 export const knowledgeCommands = {
+  replyFormTemplates: dispatcherCommand(noFields, async () =>
+    (await listPublishedKnowledge()).map(({ id, title, version }) => ({ id, title, version })),
+  ),
   knowledgeList: dispatcherCommand(noFields, () => listKnowledge()),
   knowledgeVerify: dispatcherCommand(versioned, (_, { id, version }) =>
     verifyKnowledge(id, version),

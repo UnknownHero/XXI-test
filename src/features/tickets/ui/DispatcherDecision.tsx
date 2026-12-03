@@ -2,16 +2,19 @@ import { useState } from 'react'
 import { Headset, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { eventCode, type Actor, type Detail, type Route } from '@/ui/shared'
+import { api, eventCode, useResource, type Actor, type Detail, type Route } from '@/ui/shared'
+import type { KnowledgeCard } from '@/domain/knowledge'
 import { templateDestination } from '@/engine/template-destination'
 
 type Action = Route | 'message' | 'agent' | 'take'
+type Publication = Pick<KnowledgeCard, 'id' | 'version' | 'title'>
 
 export function DecisionForm({
   t,
   actor,
   busy,
   decide,
+  askWithForm,
   reply,
   delegate,
   take,
@@ -20,6 +23,7 @@ export function DecisionForm({
   actor: Actor
   busy: boolean
   decide: (route: Route, note: string, expectedVersion: number, onSent: () => void) => void
+  askWithForm: (form: Publication, expectedVersion: number, onSent: () => void) => void
   reply: (text: string, eventId: string, onSent: () => void) => void
   delegate: (text: string, eventId: string, expectedVersion: number, onSent: () => void) => void
   take: (expectedVersion: number, onTaken: () => void) => void
@@ -61,11 +65,27 @@ export function DecisionForm({
   const ai = action === 'agent'
   const [draft, setDraft] = useState<string | null>(null)
   const [eventId, setEventId] = useState(eventCode)
+  const [format, setFormat] = useState<'text' | 'form'>('text')
+  const [picked, setPicked] = useState<{ form: Publication; turn: number } | null>(null)
+  const attaching = asking && format === 'form'
+  const catalogue = useResource<Publication[]>(
+    attaching ? `publications:${selection.version}` : 'inactive',
+    () => (attaching ? api('replyFormTemplates') : Promise.resolve([])),
+    [],
+    0,
+  )
+  // Never silently substitute a newer publication or reuse a selection for another question.
+  const form =
+    attaching && picked?.turn === selection.version && !catalogue.error
+      ? catalogue.data.find((f) => f.id === picked.form.id && f.version === picked.form.version)
+      : undefined
   const text = draft ?? (asking && suggestedQuestion ? t.reply || '' : '')
-  const required = asking || message
-  const blocked = busy || !action || (required && !text.trim())
+  const required = (asking && !attaching) || message
+  const blocked = busy || !action || (attaching && !form) || (required && !text.trim())
   const sent = () => {
     setDraft(null)
+    setFormat('text')
+    setPicked(null)
     setEventId(eventCode())
     setSelection({ action: 'message', version: t.decisionVersion })
   }
@@ -84,6 +104,7 @@ export function DecisionForm({
           )
         if (action === 'agent') return delegate(text.trim(), eventId, selection.version, sent)
         if (action === 'message') return reply(text.trim(), eventId, sent)
+        if (attaching) return form && askWithForm(form, selection.version, sent)
         decide(action, text.trim(), selection.version, sent)
       }}
     >
@@ -143,41 +164,81 @@ export function DecisionForm({
                   ? 'Заявка будет ждать ответа автора.'
                   : `Заявка будет направлена в службу «${action}».`}
       </p>
-      <label className="wb-field">
-        {taking
-          ? 'Черновик сообщения'
-          : ai
-            ? 'Инструкция для ИИ (необязательно)'
-            : message
-              ? 'Сообщение диспетчера'
-              : asking
-                ? 'Вопрос автору'
-                : 'Комментарий к решению'}
-        <Textarea
-          className="wb-textarea small"
-          maxLength={2000}
-          disabled={busy}
-          required={required}
-          value={text}
-          onChange={(e) => {
-            setDraft(e.target.value)
-            setEventId(eventCode())
-          }}
-        />
-      </label>
+      {asking && (
+        <label className="wb-field">
+          Способ ответа
+          <select
+            className="wb-select"
+            aria-label="Способ ответа"
+            value={format}
+            disabled={busy}
+            onChange={(e) => setFormat(e.target.value === 'form' ? 'form' : 'text')}
+          >
+            <option value="text">Текстом</option>
+            <option value="form">По форме</option>
+          </select>
+        </label>
+      )}
+      {attaching ? (
+        <>
+          <label className="wb-field">
+            Шаблон формы
+            <select
+              className="wb-select"
+              aria-label="Шаблон формы"
+              required
+              disabled={busy || catalogue.loading || !catalogue.data.length}
+              value={form?.id ?? ''}
+              onChange={(e) => {
+                const candidate = catalogue.data.find((f) => f.id === e.target.value)
+                setPicked(candidate ? { form: candidate, turn: selection.version } : null)
+              }}
+            >
+              <option value="" disabled>
+                {catalogue.loading ? 'Загрузка…' : 'Выберите шаблон'}
+              </option>
+              {catalogue.data.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          {catalogue.error ? (
+            <p role="alert">
+              Каталог недоступен. Можно ответить текстом или заново открыть «По форме».
+            </p>
+          ) : !catalogue.loading && !catalogue.data.length ? (
+            <p>Нет опубликованных шаблонов. Можно написать вопрос текстом.</p>
+          ) : null}
+        </>
+      ) : (
+        <label className="wb-field">
+          {taking
+            ? 'Черновик сообщения'
+            : ai
+              ? 'Инструкция для ИИ (необязательно)'
+              : message
+                ? 'Сообщение диспетчера'
+                : asking
+                  ? 'Вопрос автору'
+                  : 'Комментарий к решению'}
+          <Textarea
+            className="wb-textarea small"
+            maxLength={2000}
+            disabled={busy}
+            required={required}
+            value={text}
+            onChange={(e) => {
+              setDraft(e.target.value)
+              setEventId(eventCode())
+            }}
+          />
+        </label>
+      )}
       <div>
         <Button className="wb-primary" disabled={blocked} type="submit">
-          {!action
-            ? 'Выберите получателя заново'
-            : taking
-              ? 'Взять в работу'
-              : ai
-                ? 'Передать ИИ'
-                : message
-                  ? 'Отправить сообщение'
-                  : asking
-                    ? 'Отправить вопрос'
-                    : 'Отправить в службу · ' + action}
+          {taking ? 'Взять в работу' : 'Отправить'}
           <Send size={15} />
         </Button>
       </div>

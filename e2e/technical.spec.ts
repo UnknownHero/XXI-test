@@ -37,7 +37,7 @@ test('Диспетчер приостанавливает разбор, меня
     page.locator('nav button[data-number="' + number + '"] [data-phase="agent_unavailable"]'),
   ).toBeVisible()
   const authorForm = page.getByRole('form', { name: 'Сообщение автора' })
-  await expect(authorForm.getByRole('button', { name: 'Передать диспетчеру', exact: true })).toBeVisible()
+  await expect(authorForm.getByRole('button', { name: 'Отправить', exact: true })).toBeVisible()
   await expect(
     page.getByText(/Можно передать диспетчеру или дождаться автоматического повтора/),
   ).toBeVisible()
@@ -49,14 +49,14 @@ test('Диспетчер приостанавливает разбор, меня
   const chat = page.locator('.wb-thread ~ form.reply-card[data-composer-for][aria-label="Сообщение автора"]')
   const recipient = chat.getByRole('combobox', { name: 'Кому', exact: true })
   await recipient.selectOption('dispatcher')
-  const handover = chat.getByRole('button', { name: 'Передать диспетчеру', exact: true })
-  await expect(handover).toBeVisible()
+  const send = chat.getByRole('button', { name: 'Отправить', exact: true })
+  await expect(send).toBeVisible()
   await recipient.selectOption('agent')
   await chat.getByRole('textbox').fill('Нужны шприцы')
-  await chat.getByRole('button', { name: 'Отправить помощнику', exact: true }).click()
+  await send.click()
   await expect(page.getByRole('log')).toContainText('Нужны шприцы')
   await recipient.selectOption('dispatcher')
-  await expect(handover).toBeEnabled()
+  await expect(send).toBeEnabled()
   await expect(unavailableBadge).toHaveText('Агент недоступен')
   await expect(
     page.locator('nav button[data-inbox-kind="chat"] [data-phase="agent_unavailable"]').first(),

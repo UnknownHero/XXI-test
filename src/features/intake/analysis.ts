@@ -1,5 +1,5 @@
-import { getDb, remember } from '../../engine/db.ts'
-import { intakeSql } from '../../infrastructure/sqlite/queries/intake.ts'
+import { remember } from '../../engine/db.ts'
+import { registrations } from '../../infrastructure/sqlite/repositories/registration.ts'
 import { settings, pausedMessage } from '../../engine/telemetry.ts'
 
 export function awaitAnalysis(
@@ -13,8 +13,6 @@ export function awaitAnalysis(
     return
   }
   const due = config.agentPausedUntil
-  getDb()
-    .prepare(intakeSql.defer)
-    .run(due ?? 0, pausedMessage, id)
+  registrations.deferAnalysis(id, due ?? 0, pausedMessage)
   remember(id, phase, pausedMessage, null, due === null ? null : new Date(due).toISOString())
 }

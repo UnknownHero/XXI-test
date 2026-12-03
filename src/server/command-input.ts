@@ -1,11 +1,13 @@
 import { z } from 'zod'
 import type { Account } from '../features/access/accounts'
 import { EngineError } from '../engine/errors'
+import { storableText } from '../domain/request-contract.ts'
 
 type CurrentAccount = () => Account | null
 
 export const noFields = z.strictObject({})
-export const identifier = z.string().min(1).max(256)
+// IDs from an older client are opaque: reject empty input, but do not rewrite a replay key.
+export const identifier = storableText(256).refine((value) => value.trim().length > 0)
 export const byId = z.strictObject({ id: identifier })
 export const ticketOrChat = z.union([byId, z.strictObject({ chatId: identifier })])
 

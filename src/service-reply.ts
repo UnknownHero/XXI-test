@@ -1,7 +1,7 @@
-import { serviceSql as sql } from './infrastructure/sqlite/queries/service.ts'
+import { serviceReplies } from './infrastructure/sqlite/repositories/service.ts'
 import { createHash } from 'node:crypto'
 import { advance, EngineError, requireActor, ticketDetail } from './engine/api'
-import { getDb, transaction } from './engine/db'
+import { transaction } from './engine/db'
 
 export function serviceReply(
   actorId: string,
@@ -26,25 +26,22 @@ export function serviceReply(
     .update(JSON.stringify([expectedStatus, body, move]))
     .digest('hex')
   return transaction(() => {
-    const db = getDb()
     const ticket = ticketDetail(actorId, id)
     if (ticket.route !== actor.department)
       throw new EngineError(403, 'Ответить может назначенная служба.')
-    const previous = db.prepare(sql.prior).get(id, actorId, key)
-    if (previous) {
-      if (previous.signature !== signature)
+    const previous = serviceReplies.signature(id, actorId, key)
+    if (previous !== null) {
+      if (previous !== signature)
         throw new EngineError(409, 'С этим ключом уже принят другой ответ.')
       return ticket
     }
     if (ticket.status !== expectedStatus)
       throw new EngineError(409, 'Этап заявки изменился. Обновите переписку.')
     if (body) {
-      const now = new Date().toISOString()
-      db.prepare(sql.message).run(id, now, actor.name + ' · ' + actor.department, body)
-      db.prepare(sql.touch).run(now, id)
+      serviceReplies.addMessage(id, actor.name + ' · ' + actor.department, body)
     }
     if (move) advance(actorId, id, expectedStatus)
-    db.prepare(sql.record).run(id, actorId, key, signature)
+    serviceReplies.record(id, actorId, key, signature)
     return ticketDetail(actorId, id)
   })
 }

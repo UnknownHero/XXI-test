@@ -67,6 +67,45 @@ test('Публичный HTTP API и управление ключами чер�
     assert.equal(unsupported.headers.get('allow'), 'GET, POST')
   })
 
+  await t.test(
+    'Невалидный ввод не регистрирует заявки и не подменяет область доступа',
+    async () => {
+      const count = async () =>
+        (await (await get(requests, dispatcher.apiKey)).json()).receipts.length
+      const before = await count()
+      for (const fields of [
+        { clinic: 'Шестая' },
+        { eventId: '   ' },
+        { text: 'до\u0000после' },
+        { text: '\uD800' },
+        { text: '  ' },
+        { text: 4 },
+        { actor: 'admin_child' },
+      ]) {
+        assert.equal(
+          (await post(mhc.apiKey, { ...event, eventId: 'invalid', ...fields })).status,
+          400,
+        )
+      }
+      for (const query of [
+        'limit=2&limit=1',
+        'limit=1e1',
+        'limit=0x10',
+        'clinic=МХЦ',
+        'before=E01&before=E02',
+      ]) {
+        assert.equal((await get(requests + '?' + query, dispatcher.apiKey)).status, 400)
+      }
+      const r = await fetch(requests + '/E01/decisions', {
+        method: 'POST',
+        headers: { 'X-API-Key': dispatcher.apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ route: 'Уточнение', note: '  ', expectedVersion: 0 }),
+      })
+      assert.equal(r.status, 400)
+      assert.equal(await count(), before)
+    },
+  )
+
   await t.test('Секрет не сохраняется в БД, отзыв действует сразу', async () => {
     const db = new DatabaseSync(dbPath, { readOnly: true })
     try {

@@ -1,9 +1,8 @@
-import { getDb, remember, transaction } from '../../engine/db.ts'
+import { remember, transaction } from '../../engine/db.ts'
 import { EngineError, requireText } from '../../engine/errors.ts'
 import { needRole, requireActor } from '../access/accounts.ts'
 import { ticketDetail } from '../../infrastructure/sqlite/tickets.ts'
-import { dispatchSql } from '../../infrastructure/sqlite/queries/dispatch.ts'
-import { enqueueDelivery } from '../../infrastructure/sqlite/outbox.ts'
+import { dispatch } from '../../infrastructure/sqlite/repositories/dispatch.ts'
 import { routes } from '../../domain/ticket.ts'
 import type { DispatchDecision } from '../../domain/dispatch.ts'
 
@@ -17,38 +16,13 @@ export function applyDispatchDecision(
   maker: DecisionMaker,
   expectedVersion?: number,
 ) {
-  const db = getDb()
-  if (!db.isTransaction) throw new Error('Для применения решения нужна транзакция.')
-  const delivery = decision.kind === 'deliver'
-  const updated = db
-    .prepare(dispatchSql.decide)
-    .get(
-      delivery ? 'queued' : 'requested_info',
-      delivery ? decision.service : null,
-      delivery ? null : decision.question,
-      new Date().toISOString(),
-      id,
-      expectedVersion ?? null,
-      expectedVersion ?? null,
-    )
-  if (!updated) {
-    if (!db.prepare(dispatchSql.exists).get(id))
-      throw new EngineError(404, 'Заявка недоступна в этом кабинете.')
-    throw new EngineError(
-      409,
-      'Заявка уже обработана, изменилась или ещё не готова. Обновите карточку.',
-    )
-  }
-
-  db.prepare(dispatchSql.recordDecision).run(
-    new Date().toISOString(),
-    maker.kind === 'agent' ? 'auto' : maker.id,
-    decision.kind === 'deliver' ? decision.service : 'Уточнение',
-    decision.kind === 'deliver' ? decision.note : decision.question,
+  const updated = dispatch.recordDecision(
     id,
+    decision,
+    maker.kind === 'agent' ? 'auto' : maker.id,
+    expectedVersion,
   )
   if (decision.kind === 'deliver') {
-    enqueueDelivery(id)
     const sender =
       maker.kind === 'agent'
         ? 'Автодиспетчер назначил службу'
@@ -62,7 +36,7 @@ export function applyDispatchDecision(
     return
   }
 
-  const recipient = requireActor(String(updated.author)).name + ' (' + updated.clinic + ')'
+  const recipient = requireActor(updated.author).name + ' (' + updated.clinic + ')'
   const verb = maker.kind === 'agent' ? ' направил вопрос автору ' : ' направил(а) вопрос автору '
   remember(
     id,

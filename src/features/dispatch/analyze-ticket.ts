@@ -1,12 +1,10 @@
 import { classify } from '../../agent-client.ts'
-import { getDb } from '../../engine/db.ts'
 import { suggest } from '../../engine/routing.ts'
 import { proposalInput } from '../../engine/ticket-proposal.ts'
 import { chatKnowledge, type KnowledgeContext } from '../../knowledge-client.ts'
 import { fixture, modelDelay, sleep, type Job } from '../processing/lease.ts'
-import { storedTemplateSchema } from '../../domain/template-schema.ts'
 import type { ModelRecommendation, TicketAnalysis } from '../../domain/dispatch.ts'
-import { dispatchSql } from '../../infrastructure/sqlite/queries/dispatch.ts'
+import { dispatch } from '../../infrastructure/sqlite/repositories/dispatch.ts'
 import {
   assessRecommendation,
   classifierContext,
@@ -15,17 +13,10 @@ import {
 } from './template-policy.ts'
 
 function readTurn(job: Job) {
-  const row = getDb().prepare(dispatchSql.context).get(job.id)
-  if (!row) throw new Error('Не найдена зарегистрированная заявка.')
-  const prior = storedTemplateSchema.parse(row.template)
+  const { originalText, template, question, answer } = dispatch.readContext(job.id)
   return {
-    turn: ticketTurn(
-      job.text,
-      String(row.originalText),
-      typeof row.answer === 'string' ? row.answer : null,
-      prior,
-    ),
-    lastQuestion: typeof row.question === 'string' ? row.question : undefined,
+    turn: ticketTurn(job.text, originalText, answer, template),
+    lastQuestion: question ?? undefined,
   }
 }
 

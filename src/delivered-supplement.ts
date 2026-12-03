@@ -1,23 +1,21 @@
-import { supplementSql as sql } from './infrastructure/sqlite/queries/service.ts'
+import { supplements } from './infrastructure/sqlite/repositories/service.ts'
 import { classify } from './agent-client'
 import { EngineError, requireActor, ticketDetail } from './engine/api'
-import { getDb, transaction } from './engine/db'
+import { transaction } from './engine/db'
 import type { ChatTemplate, KnowledgeContext } from './knowledge-client'
 import { checkedTurn, type FieldObservations } from './typed-turn'
 
 function message(id: string, author: boolean, text: string, at: string) {
-  getDb()
-    .prepare(sql.message)
-    .run(
-      id,
-      at,
-      author ? 'author_replied' : 'question_sent',
-      author
-        ? 'Автор дополнил доставленную заявку.'
-        : 'Помощник запросил сведения по доставленной заявке.',
-      author ? 'applicant' : 'agent',
-      text,
-    )
+  supplements.message(
+    id,
+    at,
+    author ? 'author_replied' : 'question_sent',
+    author
+      ? 'Автор дополнил доставленную заявку.'
+      : 'Помощник запросил сведения по доставленной заявке.',
+    author ? 'applicant' : 'agent',
+    text,
+  )
 }
 
 function stillDelivered(status: string) {
@@ -30,18 +28,16 @@ function stillDelivered(status: string) {
 
 export function beginDeliveredSupplement(id: string, template: ChatTemplate) {
   return transaction(() => {
-    const db = getDb()
-    const row = db.prepare(sql.ticket).get(id)
+    const row = supplements.ticket(id)
     if (!row) throw new EngineError(404, 'Заявка не найдена.')
-    const author = String(row.author)
-    if (db.prepare(sql.opened).get(id)) return ticketDetail(author, id)
+    const author = row.author
+    if (supplements.previous(id, 'open')) return ticketDetail(author, id)
     stillDelivered(String(row.status))
     if (row.currentQuestion) throw new EngineError(409, 'По заявке уже открыт другой вопрос.')
     const result = checkedTurn(template, String(row.text), template)
     if (!result.question) return ticketDetail(author, id)
     const at = new Date().toISOString()
-    db.prepare(sql.begin).run(id)
-    db.prepare(sql.ask).run(result.question, JSON.stringify(result.template), at, id)
+    supplements.open(id, result.question, result.template, at)
     message(id, false, result.question, at)
     return ticketDetail(author, id)
   })
@@ -65,11 +61,10 @@ export async function answerDeliveredSupplement(
   )
     throw new EngineError(400, 'Проверьте текст и версию уточнения.')
   const read = () => {
-    const db = getDb()
     const ticket = ticketDetail(actorId, id)
     if (ticket.author !== actorId || requireActor(actorId).role !== 'admin')
       throw new EngineError(403, 'На уточнение отвечает автор заявки.')
-    const previous = db.prepare(sql.previous).get(id, 'reply:' + key)
+    const previous = supplements.previous(id, 'reply:' + key)
     if (previous && (previous.revision !== revision || previous.content !== text))
       throw new EngineError(409, 'Этот идентификатор ответа уже использован.')
     if (previous) return { ticket, previous: true as const }
@@ -123,15 +118,12 @@ export async function answerDeliveredSupplement(
     const body = result.question
       ? current.ticket.text
       : current.ticket.text + '\nДополнение после доставки:\n' + result.summary
-    const at = new Date().toISOString(),
-      db = getDb()
-    db.prepare(sql.receipt).run(id, 'reply:' + key, revision, text)
-    db.prepare(sql.answer).run(
-      result.question || null,
-      JSON.stringify(result.template),
-      body,
-      at,
+    const at = new Date().toISOString()
+    supplements.saveAnswer(
       id,
+      { event: 'reply:' + key, revision, text },
+      { question: result.question || null, template: result.template, text: body },
+      at,
     )
     message(id, true, text, at)
     if (result.question) message(id, false, result.question, at)

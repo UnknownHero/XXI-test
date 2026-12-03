@@ -47,7 +47,17 @@ test('workspace rejects unknown commands and role injection before changing appl
 
 test('incompatible targets and malformed updates fail command validation', () => {
   const anonymous = () => null
+  assert.equal(
+    operations.confirmChat.schema.parse({ id: 'c', draftVersion: ' opaque ' }).draftVersion,
+    ' opaque ',
+  )
   for (const invoke of [
+    () => operations.detail.invoke({ id: '   ' }, anonymous),
+    () =>
+      operations.decide.invoke(
+        { id: 'E01', route: 'Уточнение', note: ' ', expectedVersion: 0 },
+        anonymous,
+      ),
     () => operations.manual.invoke({ id: 'E01', chatId: 'other' }, anonymous),
     () => operations.diagnostics.invoke({}, anonymous),
     () =>

@@ -1,8 +1,8 @@
-import { getDb, remember } from './db.ts'
+import { remember } from './db.ts'
 import { flushProposal } from '../features/knowledge/proposal-outbox.ts'
 import { analyzeTicket } from '../features/dispatch/analyze-ticket.ts'
 import { applyRecommendation } from '../features/dispatch/apply-recommendation.ts'
-import { workerSql } from '../infrastructure/sqlite/queries/worker.ts'
+import { work } from '../infrastructure/sqlite/repositories/work.ts'
 import { retryDelay } from '../domain/retry.ts'
 import { DeliveryRejected } from '../features/delivery/queue-client.ts'
 import { deliverTicket } from '../features/delivery/deliver-ticket.ts'
@@ -14,8 +14,7 @@ export async function execute(job: Job) {
   try {
     if (job.status === 'queued') return await deliverTicket(job)
     // A dispatcher can take over between a successful claim and execution.
-    const active = getDb().prepare(workerSql.ownsAnalysis).get(job.id, job.leaseToken)
-    if (!active) return
+    if (!work.ownsAnalysis(job.id, job.leaseToken)) return
     const recommendation = await analyzeTicket(job)
     applyRecommendation(job, recommendation)
     if (recommendation.proposed && process.env.KNOWLEDGE_URL) await flushProposal()
@@ -24,9 +23,8 @@ export async function execute(job: Job) {
     const message =
       job.status === 'queued' && reason === 'fetch failed' ? 'Нет подтверждения от очереди' : reason
     withLease(job, () => {
-      const db = getDb()
       if (job.status === 'queued' && error instanceof DeliveryRejected) {
-        db.prepare(workerSql.block).run(error.message, job.id)
+        work.block(job.id, error.message)
         remember(
           job.id,
           error.phase,
@@ -41,7 +39,7 @@ export async function execute(job: Job) {
       const delay = retryDelay(tries, base, analysis ? 300000 : 60000)
       const dueAt = Date.now() + delay
       const nextAttemptAt = new Date(dueAt).toISOString()
-      db.prepare(workerSql.defer).run(dueAt, message, new Date().toISOString(), job.id)
+      work.defer(job.id, dueAt, message)
       const number = analysis ? job.analysisNumber : job.attempts
       remember(
         job.id,

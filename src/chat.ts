@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { requireText, EngineError } from './engine/errors.ts'
 import { registerChatTicket } from './features/intake/requests.ts'
-import { getDb, transaction } from './infrastructure/sqlite/connection.ts'
+import { transaction } from './infrastructure/sqlite/connection.ts'
 import { AgentError, composeChat } from './agent-client.ts'
 import { checkedTurn } from './typed-turn.ts'
 import { settings } from './engine/telemetry.ts'
 import { recordKnowledgeActivity } from './engine/knowledge-activity.ts'
 import { chatKnowledge, type KnowledgeContext } from './knowledge-client.ts'
 import { hasFreeSlot } from './infrastructure/sqlite/capacity.ts'
-import { conversationSql as sql } from './infrastructure/sqlite/queries/conversation.ts'
+import { chatTurns } from './infrastructure/sqlite/repositories/chat-turns.ts'
+import { enqueueChatProposal } from './infrastructure/sqlite/proposals.ts'
 import { flushProposal } from './features/knowledge/proposal-outbox.ts'
 import { administrator, append, getChat, readChat } from './infrastructure/sqlite/conversations.ts'
 import { fixtureForm } from './features/conversation/fixture.ts'
@@ -26,7 +27,6 @@ export async function say(
   background = false,
 ): Promise<Chat> {
   const actor = administrator(actorId)
-  const db = getDb()
   const clean = requireText(text, 'Сообщение', 4000)
   if (typeof messageId !== 'string' || !messageId.trim() || messageId.length > 256) {
     throw new EngineError(400, 'Нужен идентификатор сообщения')
@@ -35,8 +35,8 @@ export async function say(
   const token = randomUUID()
   const claim = transaction(() => {
     const chat = readChat(actor, id)
-    const previous = db.prepare(sql.priorMessage).get(id, messageId)
-    if (previous && previous.text !== clean)
+    const previous = chatTurns.priorText(id, messageId)
+    if (previous !== null && previous !== clean)
       throw new EngineError(409, 'С этим идентификатором уже принято другое сообщение')
     if (previous && (chat.pending?.messageId !== messageId || chat.pending.busy)) return null
     if (
@@ -53,10 +53,9 @@ export async function say(
     if (!previous) {
       append(id, 'user', clean, messageId)
       if (!chat.messages.some((message) => message.role === 'user')) {
-        db.prepare(sql.rename).run(clean.slice(0, 72), id)
+        chatTurns.rename(id, clean.slice(0, 72))
       }
     }
-    const row = db.prepare(sql.draft).get(id)!
     const now = Date.now()
     const flags = settings()
     const canClaim = flags.agentEnabled && hasFreeSlot(now)
@@ -64,14 +63,12 @@ export async function say(
     const waiting = flags.agentEnabled
       ? 'Предыдущие запросы в работе. Сообщение ожидает обработки.'
       : 'Агент выключен. Сообщение сохранено и будет обработано после включения.'
-    db.prepare(sql.pend).run(
-      id,
-      messageId,
+    chatTurns.reserve(id, messageId, {
       token,
-      canClaim ? now + 110_000 : 0,
-      canClaim ? 0 : retryAt,
-      canClaim ? null : waiting,
-    )
+      until: canClaim ? now + 110_000 : 0,
+      retryAt: canClaim ? 0 : retryAt,
+      error: canClaim ? null : waiting,
+    })
     if (!canClaim) return null
     return {
       previousTemplate: chat.template,
@@ -88,7 +85,7 @@ export async function say(
       messages: previous
         ? chat.messages
         : [...chat.messages, { role: 'user' as const, text: clean }],
-      previousDraft: row.draft === null ? null : String(row.draft),
+      previousDraft: chatTurns.draft(id),
     }
   })
   if (!claim) return getChat(actor.id, id)
@@ -174,20 +171,17 @@ export async function say(
     }
   } catch (error) {
     // Без сырых исключений внешнего API в пользовательской истории.
-    db.prepare(sql.retry).run(
-      Date.now(),
+    chatTurns.retry(
+      id,
+      token,
       error instanceof AgentError || error instanceof EngineError
         ? error.message
         : 'Ответ получить не удалось. Сообщение сохранено. Повторите запрос.',
-      id,
-      token,
     )
     return getChat(actor.id, id)
   }
   const completed = transaction(() => {
-    const owned = db.prepare(sql.finish).run(id, token)
-    if (owned.changes) {
-      db.prepare(sql.saveTemplate).run(id, result.template ? JSON.stringify(result.template) : null)
+    if (chatTurns.finish(id, token, result.template)) {
       const before = claim.previousTemplate
       const after = result.template
       if (before && !after) {
@@ -218,8 +212,7 @@ export async function say(
         result.proposal.description === claim.ownProposal.description &&
         JSON.stringify(result.proposal.fields) === JSON.stringify(claim.ownProposal.fields)
       if (result.proposal && !sameProposal) {
-        const added = db.prepare(sql.propose).run(token, JSON.stringify(result.proposal), id)
-        if (added.changes)
+        if (enqueueChatProposal(token, result.proposal, id))
           recordKnowledgeActivity(
             id,
             'proposal_queued',
@@ -229,10 +222,10 @@ export async function say(
           )
       }
       append(id, 'assistant', result.reply.trim(), null, source, result.model)
-      db.prepare(sql.saveDraft).run(
+      chatTurns.saveDraft(
+        id,
         result.title.trim().replace(/\s+/gu, ' ').slice(0, 72),
         result.draft?.trim() ?? null,
-        id,
       )
     }
     return readChat(actor, id)
@@ -242,13 +235,11 @@ export async function say(
 }
 
 export async function resumePendingChat(): Promise<boolean> {
-  const db = getDb()
   if (await flushProposal()) return true
   if (!settings().agentEnabled) return false
-  const now = Date.now()
-  const row = db.prepare(sql.next).get(now, now)
+  const row = chatTurns.nextDue(Date.now())
   if (!row) return false
-  await say(String(row.owner), String(row.id), String(row.text), String(row.event_key), true)
+  await say(row.owner, row.id, row.text, row.event, true)
   return true
 }
 

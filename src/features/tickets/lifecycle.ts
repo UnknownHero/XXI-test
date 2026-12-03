@@ -1,7 +1,7 @@
 import { EngineError, requireText } from '../../engine/errors.ts'
-import { getDb, remember, transaction } from '../../infrastructure/sqlite/ledger.ts'
+import { remember, transaction } from '../../infrastructure/sqlite/ledger.ts'
 import { ticketDetail } from '../../infrastructure/sqlite/tickets.ts'
-import { dispatchSql } from '../../infrastructure/sqlite/queries/dispatch.ts'
+import { dispatch } from '../../infrastructure/sqlite/repositories/dispatch.ts'
 import { needRole } from '../access/accounts.ts'
 import { awaitAnalysis } from '../intake/analysis.ts'
 
@@ -17,7 +17,7 @@ export function clarify(actorId: string, id: string, text: string, expectedVersi
       throw new EngineError(409, 'Для этой заявки уточнение не запрошено.')
     const body = ticket.text + '\nУточнение: ' + more
     if (body.length > 8000) throw new EngineError(400, 'Общее описание превышает 8000 символов.')
-    getDb().prepare(dispatchSql.clarify).run(body, new Date().toISOString(), id)
+    dispatch.clarify(id, body)
     remember(id, 'author_replied', actor.name + ' ответил(а) на вопрос: ' + more, null, null, {
       speaker: 'applicant',
       text: more,
@@ -43,7 +43,7 @@ export function advance(actorId: string, id: string, expectedStatus: string) {
     if (ticket.status !== expectedStatus)
       throw new EngineError(409, 'Обновите карточку перед переходом.')
     const next = expectedStatus === 'delivered' ? 'in_progress' : 'done'
-    getDb().prepare(dispatchSql.advance).run(next, new Date().toISOString(), id)
+    dispatch.advanceService(id, next)
     remember(
       id,
       next,

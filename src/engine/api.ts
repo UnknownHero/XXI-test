@@ -5,6 +5,13 @@ export { retryAfterReconciliation, retryDelivery } from '../features/delivery/re
 export { report } from '../infrastructure/sqlite/report.ts'
 export { EngineError } from './errors.ts'
 export { accounts, requireActor, type Account, type Role } from '../features/access/accounts.ts'
-export { ticketScope } from '../infrastructure/sqlite/scope.ts'
 export { createTicket, reserveEventId } from '../features/intake/requests.ts'
-export { ticketDetail, listTickets, ticketPhaseSql, transcript, type Ticket, type Status, type HistoryItem, type ChatMessage } from '../infrastructure/sqlite/tickets.ts'
+export {
+  ticketDetail,
+  listTickets,
+  transcript,
+  type Ticket,
+  type Status,
+  type HistoryItem,
+  type ChatMessage,
+} from '../infrastructure/sqlite/tickets.ts'

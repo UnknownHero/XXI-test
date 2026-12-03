@@ -42,7 +42,7 @@ export const requestCommands = {
   dispatcherReply: employeeCommand(byId.extend({ text, eventId: identifier }), (actor, p) =>
     dispatcherReply(actor.id, p.id, p.text, p.eventId),
   ),
-  decide: employeeCommand(byId.extend(decisionInput.shape), (actor, p) =>
+  decide: employeeCommand(decisionInput.safeExtend({ id: identifier }), (actor, p) =>
     decide(actor.id, p.id, p.route, p.note, p.expectedVersion),
   ),
   clarify: employeeCommand(byId.extend(answerInput.shape), (actor, p) =>

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { getDb, remember, transaction } from './db'
+import { remember, transaction } from './db'
 import { pricing, tokenCostUsd } from './pricing'
 
 export const pausedMessage = 'Агент выключен. Обработка продолжится автоматически после включения.'
@@ -14,7 +14,7 @@ import type {
   Scope,
 } from '../domain/telemetry.ts'
 export type { Settings, Usage, Turn, Context, Call, Economy } from '../domain/telemetry.ts'
-import { telemetrySql as sql, caseRows, openDraftRows } from '../infrastructure/sqlite/telemetry.ts'
+import { agentJournal, caseRows, openDraftRows } from '../infrastructure/sqlite/telemetry.ts'
 const defaults: Settings = {
   agentEnabled: true,
   agentPausedUntil: null,
@@ -23,8 +23,7 @@ const defaults: Settings = {
   hourlyRub: 600,
 }
 export function settings(): Settings {
-  const row = getDb().prepare(sql.settings).get()
-  const current: Settings = row ? { ...defaults, ...JSON.parse(String(row.body)) } : { ...defaults }
+  const current: Settings = { ...defaults, ...agentJournal.settings() }
   if (current.agentPausedUntil !== null && current.agentPausedUntil <= Date.now()) {
     return { ...current, agentEnabled: true, agentPausedUntil: null }
   }
@@ -38,7 +37,6 @@ export function setSettings(update: Partial<Settings>): Settings {
     Object.keys(update).some((key) => !Object.hasOwn(defaults, key))
   )
     throw Error('Неизвестный параметр.')
-  const db = getDb()
   return transaction(() => {
     const next = { ...settings(), ...update }
     if ('agentEnabled' in update && !('agentPausedUntil' in update)) next.agentPausedUntil = null
@@ -57,21 +55,18 @@ export function setSettings(update: Partial<Settings>): Settings {
       next.hourlyRub > 10000000
     )
       throw Error('Проверьте параметры расчёта.')
-    db.prepare(sql.saveSettings).run(JSON.stringify(next))
+    agentJournal.saveSettings(next)
     if ('agentEnabled' in update) {
       // Changing the token fences late model results even when a worker lives in another process.
       if (!next.agentEnabled) {
         const deadline = next.agentPausedUntil
         const at = deadline === null ? null : new Date(deadline).toISOString()
-        const active = db.prepare(sql.analyzing).all()
-        for (const row of active) {
-          remember(String(row.id), 'analysis_retry', pausedMessage, Number(row.attempt) || null, at)
+        for (const row of agentJournal.activeAnalyses()) {
+          remember(row.id, 'analysis_retry', pausedMessage, row.attempt, at)
         }
-        db.prepare(sql.pauseAnalysis).run(deadline ?? 0, pausedMessage)
-        db.prepare(sql.pauseChat).run(deadline ?? 0, pausedMessage)
+        agentJournal.pause(deadline ?? 0, pausedMessage)
       } else {
-        db.prepare(sql.resumeAnalysis).run(pausedMessage)
-        db.prepare(sql.resumeChat).run()
+        agentJournal.resume(pausedMessage)
       }
     }
     return next
@@ -84,17 +79,7 @@ export function beginCall(
   thinking: string,
 ): string {
   const id = randomUUID()
-  getDb()
-    .prepare(sql.start)
-    .run(
-      id,
-      context.ticketId ?? null,
-      context.chatId ?? null,
-      kind,
-      model,
-      thinking,
-      new Date().toISOString(),
-    )
+  agentJournal.start(id, kind, context, model, thinking)
   return id
 }
 function visibleTrace(value: unknown): TurnTrace | null {
@@ -174,19 +159,10 @@ export function finishCall(
   decision: string | null,
   errorCode: string | null,
 ) {
-  const db = getDb()
-  const row = db.prepare(sql.model).get(id)
+  const row = agentJournal.identity(id)
   if (!row) throw Error('Вызов модели не зарегистрирован.')
-  const turns = cleanTurns(raw, String(row.model), String(row.thinking))
-  db.prepare(sql.finish).run(
-    status,
-    new Date().toISOString(),
-    Math.round(wallMs),
-    decision,
-    errorCode,
-    JSON.stringify(turns),
-    id,
-  )
+  const turns = cleanTurns(raw, row.model, row.thinking)
+  agentJournal.finish(id, status, wallMs, decision, errorCode, turns)
 }
 function total(values: (number | null)[]): number | null {
   if (!values.length || values.some((v) => v === null)) return null
@@ -290,10 +266,9 @@ function economic(s: Settings, wallMs: number, costUsd: number | null): Economy 
 }
 export function diagnostics(ticketId: string, chatId?: string | null) {
   if (!ticketId) {
-    const rows = chatId ? getDb().prepare(sql.chatCalls).all(chatId) : []
+    const rows = chatId ? agentJournal.chatCalls(chatId) : []
     const calls = rows.map(decode)
-    const db = getDb()
-    const userCount = chatId ? Number(db.prepare(sql.chatTurns).get(chatId)?.n) : 0
+    const userCount = chatId ? agentJournal.userTurns(chatId) : 0
     return {
       ...stats(calls, calls.filter((c) => c.status === 'success').length >= userCount),
       comparison: measuredComparison([calls], settings()),

@@ -1,15 +1,15 @@
-import { formSql as sql } from './infrastructure/sqlite/queries/manual.ts'
+import { forms } from './infrastructure/sqlite/repositories/forms.ts'
 import { parseManualForm } from './features/intake/manual-form-input'
 import { matchingCard } from './typed-turn'
 import { extractFormFields, validateFormFields, fieldAnswersText } from './field-schema'
 import { createHash } from 'node:crypto'
 import { clarify, EngineError, requireActor, ticketDetail } from './engine/api'
-import { getDb, remember, transaction } from './engine/db'
+import { remember, transaction } from './engine/db'
 import { getChat } from './chat'
 import { listPublishedKnowledge } from './knowledge-client'
 import { takeOverChat, takeOverTicket } from './manual'
 
-import type { FormTarget, FormCard, ManualFormOptions } from './domain/forms.ts'
+import type { FormTarget, FormCard, ManualFormOptions, PartialDraft } from './domain/forms.ts'
 export type { FormTarget, ManualFormOptions } from './domain/forms.ts'
 const conflict = (message: string) => new EngineError(409, message)
 
@@ -52,8 +52,7 @@ function targetState(actorId: string, target: FormTarget, readSupplement = false
   }
   if (!['registered', 'requested_info'].includes(ticket.status))
     throw conflict('На этом этапе заполнение формы уже завершено.')
-  const lastQuestion =
-    ticket.status === 'requested_info' ? getDb().prepare(sql.question).get(target.id)?.n : 0
+  const lastQuestion = ticket.status === 'requested_info' ? forms.questionRevision(target.id) : 0
   return {
     revision: ticket.status + ':' + String(lastQuestion ?? 0),
     template: null,
@@ -75,16 +74,6 @@ function collected(card: FormCard, state: ReturnType<typeof targetState>) {
   return { answers: result.answers, errors }
 }
 
-type PartialDraft = {
-  cardId: string
-  version: number
-  answers: Record<string, string>
-  errors: Record<string, string>
-}
-function partialDraft(actor: string, target: FormTarget, revision: string): PartialDraft | null {
-  const row = getDb().prepare(sql.partial).get(actor, target.kind, target.id, revision)
-  return row ? (JSON.parse(String(row.body)) as PartialDraft) : null
-}
 function partialValues(
   card: FormCard,
   state: ReturnType<typeof targetState>,
@@ -120,7 +109,7 @@ export async function manualFormOptions(
     catalogError = 'Каталог шаблонов временно недоступен. Можно отправить общую форму.'
   }
   const state = targetState(actorId, target, true)
-  const draft = partialDraft(actorId, target, state.revision)
+  const draft = forms.partial(actorId, target, state.revision)
   const selected =
     cards.find((c) => c.id === draft?.cardId && c.version === draft.version) ??
     preferred(cards, state)
@@ -137,11 +126,10 @@ export async function manualFormOptions(
 }
 
 function receipt(actor: string, key: string, hash: string) {
-  const db = getDb()
-  const row = db.prepare(sql.receipt).get(actor, key)
+  const row = forms.receipt(actor, key)
   if (!row) return null
   if (row.hash !== hash) throw conflict('Идентификатор уже использован для другой формы.')
-  return ticketDetail(actor, String(row.ticket_id))
+  return ticketDetail(actor, row.ticketId)
 }
 
 export async function submitManualForm(actorId: string, target: FormTarget, value: unknown) {
@@ -179,7 +167,7 @@ export async function submitManualForm(actorId: string, target: FormTarget, valu
     if (card) {
       if (Object.keys(p.answers).some((k) => !card.fields.includes(k)))
         throw new EngineError(400, 'В форме есть неизвестное поле.')
-      const known = partialValues(card, state, partialDraft(actorId, target, state.revision))
+      const known = partialValues(card, state, forms.partial(actorId, target, state.revision))
       const merged: Record<string, unknown> = { ...known.answers }
       for (const [field, value] of Object.entries(p.answers)) {
         if (value !== '' || !Object.hasOwn(merged, field)) merged[field] = value
@@ -195,9 +183,7 @@ export async function submitManualForm(actorId: string, target: FormTarget, valu
           answers: checked.answers,
           errors,
         }
-        getDb()
-          .prepare(sql.savePartial)
-          .run(actorId, target.kind, target.id, state.revision, JSON.stringify(draft))
+        forms.savePartial(actorId, target, state.revision, draft)
         const label = invalid?.[0] ?? checked.missingFields[0]
         return {
           validationError: errors[label]
@@ -215,27 +201,25 @@ export async function submitManualForm(actorId: string, target: FormTarget, valu
         (target.kind === 'ticket' && state.revision.startsWith('requested_info:') ? 2000 : 4000)
     )
       throw new EngineError(400, 'Проверьте длину описания формы.')
-    const db = getDb()
     let ticket
     if (target.kind === 'chat') {
-      db.prepare(sql.message).run(target.id, body)
+      forms.appendMessage(target.id, body)
       ticket = takeOverChat(actorId, target.id)
     } else if (state.revision.startsWith('requested_info:')) {
-      db.prepare(sql.stopAnalysis).run(target.id)
+      forms.stopAnalysis(target.id)
       ticket = clarify(actorId, target.id, body)
     } else {
       const updated = state.text + '\nДополнительные сведения:\n' + body
       if (updated.length > 8000)
         throw new EngineError(400, 'Общее описание превышает 8000 символов.')
-      db.prepare(sql.amend).run(updated, target.id)
+      forms.amend(target.id, updated)
       remember(target.id, 'author_replied', 'Автор дополнил заявку вручную.', null, null, {
         speaker: 'applicant',
         text: body,
       })
       ticket = takeOverTicket(actorId, target.id)
     }
-    db.prepare(sql.saveReceipt).run(actorId, p.requestId, hash, ticket.id)
-    getDb().prepare(sql.clear).run(actorId, target.kind, target.id)
+    forms.complete(actorId, target, p.requestId, hash, ticket.id)
     return ticket
   })
   if ('validationError' in completed) throw new EngineError(400, completed.validationError)

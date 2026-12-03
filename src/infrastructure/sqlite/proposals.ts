@@ -6,6 +6,13 @@ export function enqueueTicketProposal(ticketId: string, proposal: KnowledgeInput
     .prepare('INSERT OR IGNORE INTO knowledge_outbox(id,proposal) VALUES(?,?)')
     .run('ticket:' + ticketId + ':' + proposal.title, JSON.stringify(proposal))
 }
+export function enqueueChatProposal(id: string, proposal: KnowledgeInput, chatId: string) {
+  return (
+    getDb()
+      .prepare('INSERT OR IGNORE INTO knowledge_outbox(id,proposal,chat_id) VALUES(?,?,?)')
+      .run(id, JSON.stringify(proposal), chatId).changes !== 0
+  )
+}
 export function claimProposal(now: number) {
   return transaction(() => {
     const db = getDb()

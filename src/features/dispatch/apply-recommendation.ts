@@ -1,26 +1,16 @@
 import { enqueueTicketProposal } from '../knowledge/proposal-outbox.ts'
-import { getDb, remember } from '../../engine/db.ts'
+import { remember } from '../../engine/db.ts'
 import { settings } from '../../engine/telemetry.ts'
 import { withLease, type Job } from '../processing/lease.ts'
 import { applyDispatchDecision } from './decision.ts'
 import { nextStep, type TicketAnalysis } from '../../domain/dispatch.ts'
-import { dispatchSql } from '../../infrastructure/sqlite/queries/dispatch.ts'
+import { dispatch } from '../../infrastructure/sqlite/repositories/dispatch.ts'
 
 export function applyRecommendation(job: Job, analysis: TicketAnalysis) {
   const { model, result, state, proposed } = analysis
   withLease(job, () => {
     if (proposed) enqueueTicketProposal(job.id, proposed)
-    getDb()
-      .prepare(dispatchSql.recommend)
-      .run(
-        result.route,
-        result.reply,
-        result.source,
-        result.responder,
-        state ? JSON.stringify(state) : null,
-        new Date().toISOString(),
-        job.id,
-      )
+    dispatch.saveRecommendation(job.id, { result, state })
     const changed = model.route !== result.route || model.responder !== result.responder
     const note = changed
       ? result.source +

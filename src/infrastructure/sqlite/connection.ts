@@ -21,6 +21,13 @@ export function getDb() {
   }
 }
 
+/** Grouped repository writes must share the caller's transaction, including history/outbox. */
+export function writeConnection() {
+  const db = getDb()
+  if (!db.isTransaction) throw new Error('Операция репозитория требует транзакции.')
+  return db
+}
+
 /** Synchronous writes only. A composed use case may roll back its own savepoint. */
 type SynchronousResult<T> = T & (Extract<T, PromiseLike<unknown>> extends never ? unknown : never)
 

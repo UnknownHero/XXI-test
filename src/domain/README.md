@@ -6,4 +6,6 @@
 - **Что уходит в очередь?** [delivery.ts](delivery.ts) — wire-контракт задачи, ACK и состояния приёмника; [retry.ts](retry.ts) — политика ошибок; [work.ts](work.ts) — арендованная работа, не идентификатор внешнего события.
 - **Дополнительные рабочие сценарии:** [conversation.ts](conversation.ts), [forms.ts](forms.ts), [knowledge.ts](knowledge.ts), [template-schema.ts](template-schema.ts), [telemetry.ts](telemetry.ts).
 
+- **Как модели сохраняются?** [repositories.ts](repositories.ts) — порты регистрации и маршрутизации. `RegistrationRef` связывает публичный номер с внутренним ID. `DispatchRepository.recordDecision` принимает `DispatchDecision`, а не SQL-поля. [Карта реализаций](../infrastructure/sqlite/README.md).
+
 Структура таблиц и связи — в [описании хранения](../../docs/architecture.md). В этом каталоге нет запросов к БД и HTTP-клиентов.

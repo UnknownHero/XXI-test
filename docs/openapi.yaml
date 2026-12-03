@@ -1,12 +1,15 @@
 openapi: 3.1.0
 info: { title: Заявки клиник, version: 1.1.0 }
-servers: [{ url: /api/v1 }]
+servers:
+  - { url: 'http://127.0.0.1:4173/api/v1', description: Локальный Compose (DESK_PORT=4173) }
+  - { url: /api/v1, description: Текущее окружение }
 security: [{ IntegrationKey: [] }]
 paths:
   /requests:
     get:
       operationId: listRequests
       summary: Квитанции в области доступа учётной записи, от новых к старым
+      description: Разрешены только before и limit, каждый не более одного раза. limit — десятичное целое 1–100 без ведущих нулей.
       parameters:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
         - { name: before, in: query, description: Номер из next предыдущей страницы (не включительно), schema: { $ref: '#/components/schemas/Number' } }

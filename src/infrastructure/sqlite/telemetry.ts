@@ -1,7 +1,7 @@
-import type { Scope } from '../../domain/telemetry.ts'
-import { getDb } from './connection.ts'
+import type { Call, Context, Scope, Settings, Turn } from '../../domain/telemetry.ts'
+import { getDb, writeConnection } from './connection.ts'
 
-export const telemetrySql = {
+const sql = {
   settings: 'SELECT body FROM agent_settings WHERE singleton=1',
   saveSettings:
     'INSERT INTO agent_settings VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET body=excluded.body',
@@ -21,6 +21,75 @@ export const telemetrySql = {
   chatCalls: 'SELECT * FROM agent_calls WHERE chatId=? ORDER BY startedAt,rowid',
   chatTurns: "SELECT COUNT(*) AS n FROM chat_messages WHERE chat_id=? AND role='user'",
 } as const
+
+export const agentJournal = {
+  settings(): Partial<Settings> {
+    const row = getDb().prepare(sql.settings).get()
+    return row ? JSON.parse(String(row.body)) : {}
+  },
+  saveSettings(settings: Settings) {
+    writeConnection().prepare(sql.saveSettings).run(JSON.stringify(settings))
+  },
+  activeAnalyses() {
+    return getDb()
+      .prepare(sql.analyzing)
+      .all()
+      .map((row) => ({ id: String(row.id), attempt: Number(row.attempt) || null }))
+  },
+  pause(due: number, reason: string) {
+    const db = writeConnection()
+    db.prepare(sql.pauseAnalysis).run(due, reason)
+    db.prepare(sql.pauseChat).run(due, reason)
+  },
+  resume(reason: string) {
+    const db = writeConnection()
+    db.prepare(sql.resumeAnalysis).run(reason)
+    db.prepare(sql.resumeChat).run()
+  },
+  start(id: string, kind: Call['kind'], context: Context, model: string, thinking: string) {
+    getDb()
+      .prepare(sql.start)
+      .run(
+        id,
+        context.ticketId ?? null,
+        context.chatId ?? null,
+        kind,
+        model,
+        thinking,
+        new Date().toISOString(),
+      )
+  },
+  identity(id: string) {
+    const row = getDb().prepare(sql.model).get(id)
+    return row ? { model: String(row.model), thinking: String(row.thinking) } : null
+  },
+  finish(
+    id: string,
+    status: 'success' | 'error',
+    wallMs: number,
+    decision: string | null,
+    errorCode: string | null,
+    turns: Turn[],
+  ) {
+    getDb()
+      .prepare(sql.finish)
+      .run(
+        status,
+        new Date().toISOString(),
+        Math.round(wallMs),
+        decision,
+        errorCode,
+        JSON.stringify(turns),
+        id,
+      )
+  },
+  chatCalls(chatId: string) {
+    return getDb().prepare(sql.chatCalls).all(chatId)
+  },
+  userTurns(chatId: string) {
+    return Number(getDb().prepare(sql.chatTurns).get(chatId)?.n ?? 0)
+  },
+}
 
 export function caseRows(scope?: Scope, ticketId?: string) {
   const db = getDb()

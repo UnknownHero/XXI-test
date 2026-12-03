@@ -10,7 +10,6 @@ import { historyRow, messageRow, readTicket } from './rows.ts'
 
 export type { Status } from '../../domain/ticket.ts'
 export type { Ticket, HistoryItem } from '../../domain/ticket-card.ts'
-export { ticketPhaseSql, currentQuestionSql } from './queries/projection.ts'
 
 function historicalEvent(event: HistoryItem): HistoryItem {
   // Translate only signatures of actions explicitly recorded by the old writer.

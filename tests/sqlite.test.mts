@@ -49,12 +49,19 @@ test('a pre-Pi ledger preserves the original rows, receipt and history on upgrad
       )
       assert.equal(db.prepare('SELECT count(*) AS n FROM inbox_entries').get()?.n, 1)
       assert.deepEqual(
-        { ...db.prepare('SELECT originalText, text, suggestionSource, phase FROM tickets').get() },
+        {
+          ...db
+            .prepare(
+              'SELECT originalText, text, suggestionSource, phase, requestedService FROM tickets',
+            )
+            .get(),
+        },
         {
           originalText: 'Принтер',
           text: 'Принтер с уточнением',
           suggestionSource: 'Локальный имитатор',
           phase: null,
+          requestedService: null,
         },
       )
       assert.deepEqual(

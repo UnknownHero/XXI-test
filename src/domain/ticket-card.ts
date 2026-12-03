@@ -24,6 +24,7 @@ export interface Ticket {
   suggestionSource: string | null
   suggestion: Route | null
   reply: string | null
+  requestedService: Service | null
   route: Service | null
   attempts: number
   lastError: string | null

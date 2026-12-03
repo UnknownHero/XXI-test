@@ -4,7 +4,9 @@ test('Диалог резервирует номер, появляется в м
   page,
 }) => {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
-  const composer = page.getByRole('textbox', { name: 'Сообщение помощнику' })
+  const form = page.locator('.wb-thread').getByRole('form', { name: 'Сообщение автора' })
+  const recipient = form.getByRole('combobox', { name: 'Кому', exact: true })
+  const composer = form.getByRole('textbox', { name: 'Описание или дополнение' })
   await page.goto('/')
   await page.getByRole('button', { name: /Олег.*Реабилитация/ }).click()
   await button('Начать диалог').click()
@@ -14,13 +16,28 @@ test('Диалог резервирует номер, появляется в м
   expect(number).toMatch(/^E\d+$/)
   const row = page.locator('button[data-number="' + number + '"]')
   const issue = 'В кабинете опять проблема.'
+  await expect(recipient).toHaveValue('agent')
+  for (const [department, label] of [
+    ['ИТ', 'Запросить ИТ'],
+    ['Эксплуатация', 'Запросить Эксплуатацию'],
+  ]) {
+    await recipient.selectOption(department)
+    await expect(form.getByRole('button', { name: label, exact: true })).toBeVisible()
+  }
+  await recipient.selectOption('agent')
   await composer.fill(issue)
-  await button('Отправить').click()
+  await form.getByRole('button', { name: 'Отправить помощнику', exact: true }).click()
   await expect(page.getByRole('log')).toContainText('Что именно произошло?')
+  await expect(
+    form.getByRole('button', { name: 'Отправить помощнику', exact: true }),
+  ).toBeDisabled()
   const more = 'В кабинете 12 монитор погас при включении.'
   await composer.fill(more)
-  await button('Отправить').click()
-  await button('Подтвердить заявку').click()
+  await form.getByRole('button', { name: 'Отправить помощнику', exact: true }).click()
+  const register = form.getByRole('button', { name: 'Зарегистрировать заявку', exact: true })
+  await expect(register).toBeEnabled()
+  await expect(form.locator('[type="submit"]')).toHaveCount(1)
+  await register.click()
   await expect(page.getByRole('heading', { name: 'Карточка заявки' })).toBeVisible()
   const transcript = page.getByRole('log', { name: 'Переписка по заявке' })
   await expect(transcript).toContainText('Что именно произошло?')
@@ -34,6 +51,9 @@ test('Диалог резервирует номер, появляется в м
   await page.reload()
   await row.click()
   await expect(page.locator('main')).toContainText(more)
+  await expect(page.getByRole('heading', { name: 'Карточка заявки' })).toBeVisible()
+  await expect(form).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: 'Действие', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Отправить в службу · / })).toHaveCount(0)
   await page.getByText('Техническая диагностика', { exact: true }).click()
   await expect(page.locator('.tc-diag-body')).toBeVisible()

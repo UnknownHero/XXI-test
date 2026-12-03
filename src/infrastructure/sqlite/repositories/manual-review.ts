@@ -1,3 +1,4 @@
+import type { Service } from '../../../domain/ticket.ts'
 import type { Account } from '../../../domain/access.ts'
 import { getDb, writeConnection } from '../connection.ts'
 import { append } from '../conversations.ts'
@@ -39,6 +40,9 @@ export const manualReview = {
       .prepare("SELECT text FROM chat_messages WHERE chat_id=? AND role='user' ORDER BY seq")
       .all(id)
       .map((row) => String(row.text))
+  },
+  requestService(id: string, service: Service) {
+    writeConnection().prepare('UPDATE tickets SET requestedService=? WHERE id=?').run(service, id)
   },
   closeTurn(id: string, note: string) {
     writeConnection().prepare('DELETE FROM chat_pending WHERE chat_id=?').run(id)

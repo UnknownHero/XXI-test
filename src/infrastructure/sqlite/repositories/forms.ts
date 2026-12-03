@@ -41,8 +41,8 @@ export const forms = {
       .get(actor, key)
     return row ? { hash: String(row.hash), ticketId: String(row.ticket_id) } : null
   },
-  appendMessage(id: string, body: string) {
-    append(id, 'user', body)
+  appendMessage(id: string, body: string, messageId?: string) {
+    append(id, 'user', body, messageId)
   },
   stopAnalysis(id: string) {
     writeConnection()

@@ -85,9 +85,15 @@ test('От сообщения сотрудника до «Завершена»',
     const read = () => receipt(key, n)
     await expect.poll(async () => (await read()).status, { timeout: 60_000 }).toBe('delivered')
     await open(p, n)
-    await button(p, 'Принять в работу').click()
+    const service = p.getByRole('form', { name: 'Ответ назначенной службы' })
+    const advance = async (step: string) => {
+      await service.getByRole('combobox', { name: 'Действие' }).selectOption({ label: step })
+      await expect(service.getByRole('button')).toHaveCount(1)
+      await service.getByRole('button', { name: step, exact: true }).click()
+    }
+    await advance('Принять в работу')
     await expect.poll(async () => (await read()).status).toBe('in_progress')
-    await button(p, 'Завершить задачу').click()
+    await advance('Завершить задачу')
     await expect.poll(async () => (await read()).status).toBe('done')
     const final = await read()
     assert.equal(final.number, n)
@@ -111,7 +117,9 @@ test('От сообщения сотрудника до «Завершена»',
       assert.ok(agent.state.routeFailures >= 2)
       assert.equal((await receiver.tasks()).length, 0)
       await open(anna, urgent.number)
-      await button(anna, 'Передать диспетчеру').click()
+      const form = anna.getByRole('form', { name: 'Сообщение автора' })
+      await expect(form.getByRole('combobox', { name: 'Кому' })).toHaveValue('dispatcher')
+      await form.getByRole('button', { name: 'Передать диспетчеру' }).click()
       await until(
         'ручной разбор',
         async () => (await receipt(dispatcher, urgent.number)).phase === 'manual_review',
@@ -179,10 +187,13 @@ test('От сообщения сотрудника до «Завершена»',
       const failures = agent.state.chatFailures
       agent.state.available = false
       try {
-        await irina.getByRole('textbox', { name: 'Сообщение помощнику' }).fill('Нужны ножницы')
-        await button(irina, 'Отправить').click()
+        const form = irina.getByRole('form', { name: 'Сообщение автора' })
+        await form.getByRole('textbox', { name: 'Описание или дополнение' }).fill('Нужны ножницы')
+        await form.getByRole('button', { name: 'Отправить помощнику' }).click()
         await until('чат сохранён при сбое', () => agent.state.chatFailures > failures)
-        await button(irina, 'Передать диспетчеру').click()
+        await expect(irina.getByRole('log').getByText('Нужны ножницы', { exact: true })).toHaveCount(1)
+        await form.getByRole('combobox', { name: 'Кому' }).selectOption('dispatcher')
+        await form.getByRole('button', { name: 'Передать диспетчеру' }).click()
         await expect(irina.getByRole('heading', { name: 'Карточка заявки' })).toBeVisible()
         const decide = async (route: string, note: string) =>
           request(dispatcher, '/' + handoff + '/decisions', {
@@ -231,11 +242,13 @@ test('От сообщения сотрудника до «Завершена»',
       const oleg = await login('Администратор', /Олег/)
       await button(oleg, 'Начать диалог').click()
       const n = (await oleg.locator('.wb-thread .wb-id-tag').innerText()).trim()
-      const input = oleg.getByRole('textbox', { name: 'Сообщение помощнику' })
+      const form = oleg.getByRole('form', { name: 'Сообщение автора' })
+      const input = form.getByRole('textbox', { name: 'Описание или дополнение' })
+      const send = form.getByRole('button', { name: 'Отправить помощнику', exact: true })
       const failures = agent.state.chatFailures
       agent.state.available = false
       await input.fill('Нужны шприцы')
-      await button(oleg, 'Отправить').click()
+      await send.click()
       await until('503 в чате', () => agent.state.chatFailures > failures)
       assert.equal((await fetch(api + '/' + n, { headers: { 'X-API-Key': rehab } })).status, 404)
       agent.state.available = true
@@ -247,8 +260,9 @@ test('От сообщения сотрудника до «Завершена»',
       await input.fill(
         'Вид шприцев — стандартные\nКоличество — 50\nК какой дате нужны — 2030-10-25',
       )
-      await button(oleg, 'Отправить').click()
-      await button(oleg, 'Подтвердить заявку').click()
+      await send.click()
+      await expect(log).toContainText('Проверьте черновик.')
+      await form.getByRole('button', { name: 'Зарегистрировать заявку', exact: true }).click()
       assert.equal((await close(ilya, rehab, n)).route, 'Эксплуатация')
       t.diagnostic(
         `${n}: сохранённая реплика → вопрос → черновик → зарегистрирована под тем же номером → заказ закрыт.`,

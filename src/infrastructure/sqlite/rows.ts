@@ -30,6 +30,7 @@ const ticketRow = receiptRow.extend({
   originalText: z.string(),
   text: z.string(),
   manual: sqliteFlag,
+  requestedService: z.enum(services).nullable(),
   dispatcherClaimed: sqliteFlag,
   suggestedResponder: z.enum(responders).nullable(),
   template: storedTemplateSchema,
@@ -55,6 +56,7 @@ export const historyRow = z.object({
 
 export const messageRow = z.object({
   role: z.enum(['user', 'assistant']),
+  event_key: maybeText,
   text: z.string(),
   at: maybeText,
   source: z.enum(['system', 'fixture', 'agent']).nullable(),

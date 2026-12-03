@@ -1,7 +1,13 @@
+import { chatTurns } from './infrastructure/sqlite/repositories/chat-turns.ts'
 import { forms } from './infrastructure/sqlite/repositories/forms.ts'
 import { parseManualForm } from './features/intake/manual-form-input'
 import { matchingCard } from './typed-turn'
-import { extractFormFields, validateFormFields, fieldAnswersText } from './field-schema'
+import {
+  extractFormFields,
+  validateFormFields,
+  fieldAnswersText,
+  fieldSpecsFor,
+} from './field-schema'
 import { createHash } from 'node:crypto'
 import { clarify, EngineError, requireActor, ticketDetail } from './engine/api'
 import { remember, transaction } from './engine/db'
@@ -114,13 +120,17 @@ export async function manualFormOptions(
     cards.find((c) => c.id === draft?.cardId && c.version === draft.version) ??
     preferred(cards, state)
   const partial = selected ? partialValues(selected, state, draft) : { answers: {}, errors: {} }
+  // An empty draft answer masks a collected optional value; it isn't a provided answer.
+  const initialAnswers = Object.fromEntries(
+    Object.entries(partial.answers).filter(([, v]) => v !== ''),
+  )
   return {
     revision: state.revision,
     cards,
     preferredTemplateId: selected?.id ?? null,
-    initialAnswers: partial.answers,
+    initialAnswers,
     initialErrors: partial.errors,
-    providedFields: Object.keys(partial.answers),
+    providedFields: Object.keys(initialAnswers),
     catalogError,
   }
 }
@@ -135,6 +145,8 @@ function receipt(actor: string, key: string, hash: string) {
 export async function submitManualForm(actorId: string, target: FormTarget, value: unknown) {
   requireActor(actorId)
   const p = parseManualForm(value)
+  if (target.kind !== 'chat' && p.previousMessageId !== undefined)
+    throw new EngineError(400, 'Идентификатор сообщения допустим только для диалога.')
   const hash = createHash('sha256')
     .update(
       JSON.stringify([
@@ -145,11 +157,16 @@ export async function submitManualForm(actorId: string, target: FormTarget, valu
         p.templateVersion,
         p.answers,
         p.text,
+        // Keep the deployed receipt hash unchanged when there is no preference.
+        ...(p.requestedService == null ? [] : [p.requestedService]),
+        ...(p.previousMessageId === undefined ? [] : [{ previousMessageId: p.previousMessageId }]),
       ]),
     )
     .digest('hex')
   const replay = receipt(actorId, p.requestId, hash)
   if (replay) return replay
+  if (target.kind !== 'chat' && p.requestedService != null)
+    throw new EngineError(400, 'Запросить отдел можно при передаче диалога.')
   targetState(actorId, target)
   const card =
     p.templateId !== null
@@ -169,18 +186,35 @@ export async function submitManualForm(actorId: string, target: FormTarget, valu
         throw new EngineError(400, 'В форме есть неизвестное поле.')
       const known = partialValues(card, state, forms.partial(actorId, target, state.revision))
       const merged: Record<string, unknown> = { ...known.answers }
-      for (const [field, value] of Object.entries(p.answers)) {
-        if (value !== '' || !Object.hasOwn(merged, field)) merged[field] = value
+      const specs = fieldSpecsFor(card)
+      for (const { label, required } of specs) {
+        if (!Object.hasOwn(p.answers, label)) continue
+        const value = p.answers[label]
+        if (required === false || value !== '' || !Object.hasOwn(merged, label))
+          merged[label] = value
       }
       const checked = validateFormFields(card, merged)
-      const invalid = Object.entries(checked.errors)[0]
+      const errors = { ...known.errors, ...checked.errors }
+      for (const label of Object.keys(checked.answers)) delete errors[label]
+      const draftAnswers = { ...checked.answers }
+      for (const { label, required } of specs) {
+        if (
+          required === false &&
+          Object.hasOwn(merged, label) &&
+          !Object.hasOwn(checked.answers, label) &&
+          !Object.hasOwn(checked.errors, label)
+        ) {
+          delete errors[label]
+          // Keep the explicit clear across failed submissions and transcript re-extraction.
+          draftAnswers[label] = ''
+        }
+      }
+      const invalid = Object.entries(errors)[0]
       if (invalid || checked.missingFields.length) {
-        const errors = { ...known.errors, ...checked.errors }
-        for (const label of Object.keys(checked.answers)) delete errors[label]
         const draft: PartialDraft = {
           cardId: card.id,
           version: card.version,
-          answers: checked.answers,
+          answers: draftAnswers,
           errors,
         }
         forms.savePartial(actorId, target, state.revision, draft)
@@ -194,17 +228,25 @@ export async function submitManualForm(actorId: string, target: FormTarget, valu
       parts.push(card.title, fieldAnswersText(card, checked.answers))
     }
     if (p.text) parts.push(p.text)
-    const body = parts.join('\n')
+    const body = parts.filter(Boolean).join('\n')
     if (
-      !body ||
+      (!body && !(target.kind === 'chat' && !card && state.text.trim())) ||
       body.length >
         (target.kind === 'ticket' && state.revision.startsWith('requested_info:') ? 2000 : 4000)
     )
       throw new EngineError(400, 'Проверьте длину описания формы.')
     let ticket
     if (target.kind === 'chat') {
-      forms.appendMessage(target.id, body)
-      ticket = takeOverChat(actorId, target.id)
+      const previous =
+        p.previousMessageId === undefined
+          ? null
+          : chatTurns.priorText(target.id, p.previousMessageId)
+      if (previous !== null && previous !== body)
+        throw conflict('С этим идентификатором уже принято другое сообщение.')
+      if (!body && p.previousMessageId !== undefined)
+        throw new EngineError(400, 'Для сверки сообщения нужен текст формы.')
+      if (previous === null && body) forms.appendMessage(target.id, body, p.previousMessageId)
+      ticket = takeOverChat(actorId, target.id, p.requestedService)
     } else if (state.revision.startsWith('requested_info:')) {
       forms.stopAnalysis(target.id)
       ticket = clarify(actorId, target.id, body)

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Alert, api, uid, useOperation, type Detail } from './shared'
@@ -11,65 +11,79 @@ export function ServiceReply({
   onDone: (data: Detail) => void
 }) {
   const [text, setText] = useState('')
-  const [manual, setManual] = useState(false)
-  const [key, setKey] = useState(uid)
+  const [action, setAction] = useState<'message' | 'delivered' | 'in_progress'>('message')
+  const attempt = useRef<{ signature: string; key: string } | null>(null)
   const op = useOperation()
-  const form = manual || ticket.agentPaused
+  const move = action !== 'message'
+  const stale = move && action !== ticket.status
   const next = ticket.status === 'delivered' ? 'Принять в работу' : 'Завершить задачу'
-  const send = (move: boolean) =>
-    void op.run(async () => {
-      if (ticket.status !== 'delivered' && ticket.status !== 'in_progress') return
-      const result = await api('serviceReply', {
-        id: ticket.id,
-        key,
-        expectedStatus: ticket.status,
-        text,
-        move,
-      })
-      setText('')
-      setKey(uid())
-      onDone(result)
-    })
+  const blocked = op.busy || stale || (!move && !text.trim())
   return (
-    <section className="wb-panel wb-form" aria-label="Ответ назначенной службы">
-      {form && <h3>Форма исполнителя · {ticket.route}</h3>}
+    <form
+      className="wb-panel wb-form"
+      aria-label="Ответ назначенной службы"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (blocked) return
+        void op.run(async () => {
+          const expectedStatus = move ? action : ticket.status
+          if (expectedStatus !== 'delivered' && expectedStatus !== 'in_progress') return
+          const body = text.trim()
+          const signature = JSON.stringify([ticket.id, expectedStatus, body, move])
+          if (attempt.current?.signature !== signature) attempt.current = { signature, key: uid() }
+          const result = await api('serviceReply', {
+            id: ticket.id,
+            key: attempt.current.key,
+            expectedStatus,
+            text: body,
+            move,
+          })
+          attempt.current = null
+          setText('')
+          setAction('message')
+          onDone(result)
+        })
+      }}
+    >
       <label className="wb-field">
-        {form ? 'Комментарий к выполнению' : 'Сообщение службы'}
+        Действие
+        <select
+          className="wb-select"
+          aria-label="Действие"
+          value={stale ? '' : action}
+          disabled={op.busy}
+          onChange={(e) => {
+            const value = e.target.value
+            if (value === 'message' || value === 'delivered' || value === 'in_progress')
+              setAction(value)
+          }}
+        >
+          {stale && (
+            <option value="" disabled>
+              Выберите действие заново
+            </option>
+          )}
+          <option value="message">Оставить сообщение</option>
+          <option value={ticket.status}>{next}</option>
+        </select>
+      </label>
+      <label className="wb-field">
+        {move ? 'Комментарий к выполнению' : 'Сообщение службы'}
         <Textarea
           className="wb-textarea small"
           maxLength={2000}
+          required={!move}
           value={text}
-          onChange={(e) => {
-            setText(e.target.value)
-            setKey(uid())
-          }}
+          onChange={(e) => setText(e.target.value)}
           disabled={op.busy}
         />
       </label>
       <div className="kx-actions">
-        {!form && (
-          <Button
-            className="wb-primary"
-            disabled={op.busy || !text.trim()}
-            onClick={() => send(false)}
-          >
-            Отправить сообщение
-          </Button>
-        )}
-        <Button
-          variant={form ? 'default' : 'outline'}
-          disabled={op.busy}
-          onClick={() => send(true)}
-        >
-          {next}
+        <Button type="submit" className="wb-primary" disabled={blocked}>
+          {stale ? 'Выберите действие заново' : move ? next : 'Отправить сообщение'}
         </Button>
-        {!ticket.agentPaused && (
-          <Button variant="ghost" disabled={op.busy} onClick={() => setManual(!manual)}>
-            {manual ? 'Вернуться к переписке' : 'Заполнить форму вручную'}
-          </Button>
-        )}
       </div>
       {op.error && <Alert>{op.error}</Alert>}
-    </section>
+    </form>
   )
 }

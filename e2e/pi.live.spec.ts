@@ -5,9 +5,10 @@ test('Подписка ChatGPT · реальный диалог Pi, уточне
 }, testInfo) => {
   test.setTimeout(300_000)
   const button = (name: string) => page.getByRole('button', { name, exact: true })
-  const composer = page.getByRole('textbox', { name: 'Сообщение помощнику' })
+  const form = page.getByRole('form', { name: 'Сообщение автора' })
+  const composer = form.getByRole('textbox', { name: 'Описание или дополнение' })
   async function awaitTurn(target: Locator) {
-    const retry = button('Повторить запрос')
+    const retry = form.getByRole('button', { name: 'Повторить запрос', disabled: false })
     for (let attempt = 0; attempt < 3; attempt++) {
       await expect(target.or(retry).first()).toBeVisible({ timeout: 100_000 })
       if (await target.isVisible()) return
@@ -21,11 +22,11 @@ test('Подписка ChatGPT · реальный диалог Pi, уточне
   await button('Начать диалог').click()
   const transcript = page.getByRole('log')
   const replies = transcript.getByText(/^Pi.*gpt-6-luna/i)
-  const confirm = button('Подтвердить заявку')
+  const confirm = form.getByRole('button', { name: 'Зарегистрировать заявку', exact: true })
   async function sendTurn(text: string) {
     const next = await replies.count()
     await composer.fill(text)
-    await button('Отправить').click()
+    await form.getByRole('button', { name: 'Отправить помощнику' }).click()
     await awaitTurn(replies.nth(next))
   }
   await sendTurn('У нас что-то случилось.')
@@ -47,7 +48,7 @@ test('Подписка ChatGPT · реальный диалог Pi, уточне
     contentType: 'image/png',
   })
   const conversation = await transcript.innerText()
-  await button('Подтвердить заявку').click()
+  await confirm.click()
   await expect(page.getByRole('heading', { name: 'Карточка заявки' })).toBeVisible()
   await expect(page.locator('[data-history-phase="recommendation_ready"]')).toContainText('ИТ', {
     timeout: 120_000,

@@ -1,0 +1,62 @@
+import { z } from 'zod'
+import { phases, responders, routes, services, statuses } from '../../domain/ticket.ts'
+import { storedTemplateSchema } from '../../domain/template-schema.ts'
+import type { HistoryItem, Ticket } from '../../domain/ticket-card.ts'
+
+const maybeText = z.string().nullable()
+const sqliteFlag = z.union([z.literal(0), z.literal(1)]).transform((value) => value === 1)
+
+/** Shared by the employee card and the smaller integration receipt. */
+export const receiptRow = z.object({
+  number: z.string(),
+  eventId: z.string(),
+  clinic: z.string(),
+  createdAt: z.string(),
+  status: z.enum(statuses),
+  phase: z.enum(phases),
+  route: z.enum(services).nullable(),
+  suggestion: z.enum(routes).nullable(),
+  reply: maybeText,
+  currentQuestion: maybeText,
+  suggestionSource: maybeText,
+  decisionVersion: z.int().nonnegative(),
+  decidedBy: maybeText,
+})
+
+const ticketRow = receiptRow.extend({
+  id: z.string(),
+  title: z.string(),
+  author: z.string(),
+  originalText: z.string(),
+  text: z.string(),
+  manual: sqliteFlag,
+  dispatcherClaimed: sqliteFlag,
+  suggestedResponder: z.enum(responders).nullable(),
+  template: storedTemplateSchema,
+  nextAttemptAt: maybeText,
+  attempts: z.int().nonnegative(),
+  lastError: maybeText,
+  updatedAt: z.string(),
+})
+
+export function readTicket(row: unknown, agentPaused: boolean): Ticket {
+  return { ...ticketRow.parse(row), agentPaused }
+}
+
+export const historyRow = z.object({
+  at: z.string(),
+  status: z.enum([...phases, ...statuses]),
+  note: z.string(),
+  speaker: z.enum(['applicant', 'dispatcher', 'agent', 'service']).nullable(),
+  text: maybeText,
+  attempt: z.int().nullable(),
+  nextAttemptAt: maybeText,
+}) satisfies z.ZodType<HistoryItem>
+
+export const messageRow = z.object({
+  role: z.enum(['user', 'assistant']),
+  text: z.string(),
+  at: maybeText,
+  source: z.enum(['system', 'fixture', 'agent']).nullable(),
+  model: maybeText,
+})

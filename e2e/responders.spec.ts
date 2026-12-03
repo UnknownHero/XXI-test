@@ -256,6 +256,7 @@ test('E06: три стандартных шприца, ошибка даты и 
       Количество: '3',
       'Вид шприцев': expect.stringMatching(/стандарт/iu),
     })
+    expect(db.prepare('SELECT fieldState FROM tickets WHERE id=?').get(form.id)?.fieldState).toBeNull()
     expect(prefilled.currentQuestion).toBe(question)
     expect(prefilled.history).toEqual(ask.history)
     expect(claim()).toBeNull()

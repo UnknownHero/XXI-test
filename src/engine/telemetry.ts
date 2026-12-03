@@ -1,94 +1,29 @@
 import { randomUUID } from 'node:crypto'
-import type { DatabaseSync } from 'node:sqlite'
 import { getDb, remember, transaction } from './db'
 import { pricing, tokenCostUsd } from './pricing'
 
 export const pausedMessage = 'Агент выключен. Обработка продолжится автоматически после включения.'
 
-export type Settings = {
-  agentEnabled: boolean
-  agentPausedUntil: number | null
-  autoDispatch: boolean
-  manualMinutes: number
-  hourlyRub: number
-}
-export type Usage = {
-  input: number
-  output: number
-  cacheRead: number
-  cacheWrite: number
-  totalTokens: number
-}
-type TraceMessage = { role: 'system' | 'developer' | 'user' | 'assistant'; text: string }
-type TurnTrace = {
-  request: { messages: TraceMessage[]; tools: string[]; effort: string | null } | null
-  reply: string | null
-  http: number | null
-}
-export type Turn = {
-  trace?: TurnTrace | null
-  number: number
-  model: string
-  thinking: string
-  durationMs: number | null
-  usage: Usage | null
-  noTools: boolean | null
-  outcome: 'accepted' | 'invalid_format' | 'error'
-  receipt: string | null
-}
-export type Context = { ticketId?: string; chatId?: string }
-export type Call = {
-  id: string
-  ticketId: string | null
-  chatId: string | null
-  kind: 'chat' | 'route'
-  status: 'running' | 'success' | 'error'
-  source: string
-  startedAt: string
-  finishedAt: string | null
-  model: string
-  thinking: string
-  wallMs: number | null
-  modelMs: number | null
-  totalTokens: number | null
-  costUsd: number | null
-  decision: string | null
-  errorCode: string | null
-  turns: Turn[]
-}
-export type Economy = {
-  manualMinutes: number
-  agentMinutes: number
-  savedMinutes: number
-  grossRub: number
-  costUsd: number | null
-}
-type Scope = { role: string; clinic?: string | null; department?: string | null }
+import type {
+  Settings,
+  TurnTrace,
+  Turn,
+  Context,
+  Call,
+  Economy,
+  Scope,
+} from '../domain/telemetry.ts'
+export type { Settings, Usage, Turn, Context, Call, Economy } from '../domain/telemetry.ts'
+import { telemetrySql as sql, caseRows, openDraftRows } from '../infrastructure/sqlite/telemetry.ts'
 const defaults: Settings = {
   agentEnabled: true,
   agentPausedUntil: null,
-  autoDispatch: true,
+  autoDispatch: process.env.AUTO_DISPATCH !== 'false',
   manualMinutes: 10,
   hourlyRub: 600,
 }
-const initialized = new WeakSet<DatabaseSync>()
-
-function store() {
-  const db = getDb()
-  if (!initialized.has(db)) {
-    db.exec(`CREATE TABLE IF NOT EXISTS agent_settings (singleton INTEGER PRIMARY KEY CHECK(singleton=1), body TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS agent_calls (
-        id TEXT PRIMARY KEY,ticketId TEXT,chatId TEXT,kind TEXT NOT NULL,status TEXT NOT NULL,
-        source TEXT NOT NULL,model TEXT NOT NULL,thinking TEXT NOT NULL,startedAt TEXT NOT NULL,finishedAt TEXT,wallMs INTEGER,
-        decision TEXT,errorCode TEXT,turns TEXT NOT NULL DEFAULT '[]');
-      CREATE INDEX IF NOT EXISTS calls_by_ticket ON agent_calls(ticketId);
-      CREATE INDEX IF NOT EXISTS calls_by_chat ON agent_calls(chatId);`)
-    if (!db.isTransaction) initialized.add(db)
-  }
-  return db
-}
 export function settings(): Settings {
-  const row = store().prepare('SELECT body FROM agent_settings WHERE singleton=1').get()
+  const row = getDb().prepare(sql.settings).get()
   const current: Settings = row ? { ...defaults, ...JSON.parse(String(row.body)) } : { ...defaults }
   if (current.agentPausedUntil !== null && current.agentPausedUntil <= Date.now()) {
     return { ...current, agentEnabled: true, agentPausedUntil: null }
@@ -103,14 +38,16 @@ export function setSettings(update: Partial<Settings>): Settings {
     Object.keys(update).some((key) => !Object.hasOwn(defaults, key))
   )
     throw Error('Неизвестный параметр.')
-  const db = store()
+  const db = getDb()
   return transaction(() => {
     const next = { ...settings(), ...update }
     if ('agentEnabled' in update && !('agentPausedUntil' in update)) next.agentPausedUntil = null
     if (
       typeof next.agentEnabled !== 'boolean' ||
       (next.agentPausedUntil !== null &&
-        (next.agentEnabled || !Number.isSafeInteger(next.agentPausedUntil) || next.agentPausedUntil < 0)) ||
+        (next.agentEnabled ||
+          !Number.isSafeInteger(next.agentPausedUntil) ||
+          next.agentPausedUntil < 0)) ||
       typeof next.autoDispatch !== 'boolean' ||
       !Number.isFinite(next.manualMinutes) ||
       next.manualMinutes < 0 ||
@@ -120,28 +57,21 @@ export function setSettings(update: Partial<Settings>): Settings {
       next.hourlyRub > 10000000
     )
       throw Error('Проверьте параметры расчёта.')
-    db.prepare(
-      `INSERT INTO agent_settings VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET body=excluded.body`,
-    ).run(JSON.stringify(next))
+    db.prepare(sql.saveSettings).run(JSON.stringify(next))
     if ('agentEnabled' in update) {
       // Changing the token fences late model results even when a worker lives in another process.
       if (!next.agentEnabled) {
         const deadline = next.agentPausedUntil
         const at = deadline === null ? null : new Date(deadline).toISOString()
-        const active = db.prepare(`SELECT t.id, (
-          SELECT MAX(h.attempt) FROM ticket_history h WHERE h.ticketId=t.id AND h.status='analysis_started'
-        ) AS attempt FROM tickets t WHERE t.status='registered' AND t.leaseToken IS NOT NULL`).all()
+        const active = db.prepare(sql.analyzing).all()
         for (const row of active) {
           remember(String(row.id), 'analysis_retry', pausedMessage, Number(row.attempt) || null, at)
         }
-        db.prepare("UPDATE tickets SET leaseToken=NULL,leaseUntil=0,dueAt=?,lastError=? WHERE status='registered'")
-          .run(deadline ?? 0, pausedMessage)
-        db.prepare("UPDATE chat_pending SET token=lower(hex(randomblob(16))),lease_until=0,retry_at=?,error=?")
-          .run(deadline ?? 0, pausedMessage)
+        db.prepare(sql.pauseAnalysis).run(deadline ?? 0, pausedMessage)
+        db.prepare(sql.pauseChat).run(deadline ?? 0, pausedMessage)
       } else {
-        db.prepare(`UPDATE tickets SET dueAt=0,lastError=CASE WHEN lastError=? THEN NULL ELSE lastError END
-          WHERE status='registered' AND leaseToken IS NULL`).run(pausedMessage)
-        db.prepare('UPDATE chat_pending SET retry_at=0 WHERE lease_until=0').run()
+        db.prepare(sql.resumeAnalysis).run(pausedMessage)
+        db.prepare(sql.resumeChat).run()
       }
     }
     return next
@@ -154,11 +84,8 @@ export function beginCall(
   thinking: string,
 ): string {
   const id = randomUUID()
-  store()
-    .prepare(
-      `INSERT INTO agent_calls(id,ticketId,chatId,kind,status,source,model,thinking,startedAt)
-    VALUES(?,?,?,?,'running','pi',?,?,?)`,
-    )
+  getDb()
+    .prepare(sql.start)
     .run(
       id,
       context.ticketId ?? null,
@@ -172,16 +99,37 @@ export function beginCall(
 }
 function visibleTrace(value: unknown): TurnTrace | null {
   if (!value || typeof value !== 'object') return null
-  const {request, reply, http} = value as Partial<TurnTrace>
+  const { request, reply, http } = value as Partial<TurnTrace>
   return {
-    request: request && Array.isArray(request.messages) ? {
-      messages: request.messages.filter(m => m && ['system','developer','user','assistant'].includes(m.role) && typeof m.text === 'string')
-        .slice(0, 60).map(m => ({role: m.role, text: m.text.length > 200000 ? m.text.slice(0, 200000) + ' … [сокращено]' : m.text})),
-      tools: Array.isArray(request.tools) ? request.tools.filter(t => typeof t === 'string' && t.length <= 120).slice(0,40) : [],
-      effort: typeof request.effort === 'string' && request.effort.length < 20 ? request.effort : null,
-    } : null,
+    request:
+      request && Array.isArray(request.messages)
+        ? {
+            messages: request.messages
+              .filter(
+                (m) =>
+                  m &&
+                  ['system', 'developer', 'user', 'assistant'].includes(m.role) &&
+                  typeof m.text === 'string',
+              )
+              .slice(0, 60)
+              .map((m) => ({
+                role: m.role,
+                text: m.text.length > 200000 ? m.text.slice(0, 200000) + ' … [сокращено]' : m.text,
+              })),
+            tools: Array.isArray(request.tools)
+              ? request.tools.filter((t) => typeof t === 'string' && t.length <= 120).slice(0, 40)
+              : [],
+            effort:
+              typeof request.effort === 'string' && request.effort.length < 20
+                ? request.effort
+                : null,
+          }
+        : null,
     reply: typeof reply === 'string' ? reply.slice(0, 24000) : null,
-    http: typeof http === 'number' && Number.isInteger(http) && http >= 100 && http <= 599 ? http : null,
+    http:
+      typeof http === 'number' && Number.isInteger(http) && http >= 100 && http <= 599
+        ? http
+        : null,
   }
 }
 // Copy only case-visible fields from the authenticated agent response.
@@ -226,13 +174,11 @@ export function finishCall(
   decision: string | null,
   errorCode: string | null,
 ) {
-  const db = store()
-  const row = db.prepare('SELECT model,thinking FROM agent_calls WHERE id=?').get(id)
+  const db = getDb()
+  const row = db.prepare(sql.model).get(id)
   if (!row) throw Error('Вызов модели не зарегистрирован.')
   const turns = cleanTurns(raw, String(row.model), String(row.thinking))
-  db.prepare(
-    `UPDATE agent_calls SET status=?,finishedAt=?,wallMs=?,decision=?,errorCode=?,turns=? WHERE id=? AND status='running'`,
-  ).run(
+  db.prepare(sql.finish).run(
     status,
     new Date().toISOString(),
     Math.round(wallMs),
@@ -261,47 +207,8 @@ function decode(row: Record<string, unknown>): Call {
     costUsd: total(turns.map((t) => (t.usage ? tokenCostUsd(t.model, t.usage) : null))),
   } as Call
 }
-function hasChats(db: DatabaseSync) {
-  return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='chats'").get()
-}
-const analysisEvents = "h.status IN ('recommendation_ready','review')"
 function queryCases(scope?: Scope, ticketId?: string) {
-  const db = store()
-  const hasChat = hasChats(db)
-  const where: string[] = []
-  const args: string[] = []
-  if (ticketId !== undefined) {
-    where.push('t.id=?')
-    args.push(ticketId)
-  }
-  if (scope && scope.role !== 'dispatcher') {
-    if (scope.role === 'admin' && scope.clinic) {
-      where.push('t.clinic=?')
-      args.push(scope.clinic)
-    } else if (scope.role === 'service' && scope.department) {
-      where.push("t.route=? AND t.status IN ('queued','delivered','in_progress','done')")
-      args.push(scope.department)
-    } else where.push('0')
-  }
-  const filter = where.length ? ' WHERE ' + where.join(' AND ') : ''
-  const chatCount = hasChat
-    ? "(SELECT COUNT(*) FROM chats j JOIN chat_messages m ON m.chat_id=j.id WHERE j.ticket_id=t.id AND m.role='user')"
-    : '0'
-  const selections = db
-    .prepare(
-      `SELECT t.id,t.suggestion,${chatCount} AS chatCount,
-    (SELECT COUNT(*) FROM ticket_history h WHERE h.ticketId=t.id AND ${analysisEvents}) AS analysisCount
-    FROM tickets t ${filter}`,
-    )
-    .all(...args)
-  const linked = hasChat
-    ? 'LEFT JOIN chats j ON j.id=c.chatId JOIN tickets t ON t.id=coalesce(c.ticketId,j.ticket_id)'
-    : 'JOIN tickets t ON t.id=c.ticketId'
-  const rows = db
-    .prepare(
-      `SELECT c.*,t.id AS linked FROM agent_calls c ${linked} ${filter} ORDER BY c.startedAt,c.rowid`,
-    )
-    .all(...args)
+  const { selections, rows } = caseRows(scope, ticketId)
   const groups = new Map<string, Call[]>()
   for (const { linked, ...record } of rows) {
     const key = String(linked)
@@ -338,12 +245,26 @@ function observed(calls: Call[]) {
 function measuredComparison(groups: Call[][], config: Settings, baselineCount = groups.length) {
   const calls = groups.flat()
   const data = observed(calls)
-  const manualRub = baselineCount * config.manualMinutes * config.hourlyRub / 60
+  const manualRub = (baselineCount * config.manualMinutes * config.hourlyRub) / 60
   const agentRub = (data.knownCostUsd ?? 0) * pricing.usdRub
-  const measuredTime = groups.filter(group => group.some(c => c.wallMs !== null || c.turns.some(t => t.durationMs !== null)))
-  const elapsedMs = calls.reduce((sum,c) => sum + (c.wallMs ?? c.turns.reduce((n,t) => n + (t.durationMs ?? 0), 0)), 0)
-  return { cases: baselineCount, measuredTimeCases: measuredTime.length, elapsedMs, manualRub, agentRub,
-    differenceRub: manualRub - agentRub, tokens: data.knownTokens ?? 0, missingCostCalls: data.missingCostCalls, calls: calls.length }
+  const measuredTime = groups.filter((group) =>
+    group.some((c) => c.wallMs !== null || c.turns.some((t) => t.durationMs !== null)),
+  )
+  const elapsedMs = calls.reduce(
+    (sum, c) => sum + (c.wallMs ?? c.turns.reduce((n, t) => n + (t.durationMs ?? 0), 0)),
+    0,
+  )
+  return {
+    cases: baselineCount,
+    measuredTimeCases: measuredTime.length,
+    elapsedMs,
+    manualRub,
+    agentRub,
+    differenceRub: manualRub - agentRub,
+    tokens: data.knownTokens ?? 0,
+    missingCostCalls: data.missingCostCalls,
+    calls: calls.length,
+  }
 }
 
 function stats(calls: Call[], complete = true) {
@@ -369,21 +290,10 @@ function economic(s: Settings, wallMs: number, costUsd: number | null): Economy 
 }
 export function diagnostics(ticketId: string, chatId?: string | null) {
   if (!ticketId) {
-    const rows = chatId
-      ? store()
-          .prepare('SELECT * FROM agent_calls WHERE chatId=? ORDER BY startedAt,rowid')
-          .all(chatId)
-      : []
+    const rows = chatId ? getDb().prepare(sql.chatCalls).all(chatId) : []
     const calls = rows.map(decode)
-    const db = store()
-    const userCount =
-      chatId && hasChats(db)
-        ? Number(
-            db
-              .prepare("SELECT COUNT(*) AS n FROM chat_messages WHERE chat_id=? AND role='user'")
-              .get(chatId)?.n,
-          )
-        : 0
+    const db = getDb()
+    const userCount = chatId ? Number(db.prepare(sql.chatTurns).get(chatId)?.n) : 0
     return {
       ...stats(calls, calls.filter((c) => c.status === 'success').length >= userCount),
       comparison: measuredComparison([calls], settings()),
@@ -401,26 +311,12 @@ export function diagnostics(ticketId: string, chatId?: string | null) {
 export function summary(scope?: Scope) {
   const config = settings()
   const cases = queryCases(scope)
-  const db = store()
   let openDrafts = 0
   const draftGroups = new Map<string, Call[]>()
-  if (
-    hasChats(db) &&
-    (!scope || scope.role === 'dispatcher' || (scope.role === 'admin' && scope.clinic))
-  ) {
-    const restrictClinic = scope?.role === 'admin'
-    const result = db
-      .prepare(
-        `SELECT COUNT(*) AS n FROM chats c WHERE c.ticket_id IS NULL
-      AND EXISTS(SELECT 1 FROM chat_messages m WHERE m.chat_id=c.id AND m.role='user') ${restrictClinic ? 'AND c.clinic=?' : ''}`,
-      )
-      .get(...(restrictClinic ? [scope.clinic!] : []))
-    openDrafts = Number(result?.n)
-    const draftRows = db.prepare(
-      'SELECT a.* FROM agent_calls a JOIN chats c ON c.id=a.chatId WHERE c.ticket_id IS NULL AND a.ticketId IS NULL' +
-      (restrictClinic ? ' AND c.clinic=?' : '')
-    ).all(...(restrictClinic ? [scope.clinic!] : []))
-    for (const row of draftRows) {
+  if (!scope || scope.role === 'dispatcher' || (scope.role === 'admin' && scope.clinic)) {
+    const drafts = openDraftRows(scope?.role === 'admin' ? scope.clinic! : undefined)
+    openDrafts = drafts.count
+    for (const row of drafts.rows) {
       const key = String(row.chatId)
       const group = draftGroups.get(key) ?? []
       group.push(decode(row))
@@ -434,7 +330,10 @@ export function summary(scope?: Scope) {
   const manualMinutes = eligible.length * config.manualMinutes
   return {
     settings: config,
-    comparison: measuredComparison([...cases.filter(c => c.calls.length > 0).map(c => c.calls), ...draftGroups.values()], config),
+    comparison: measuredComparison(
+      [...cases.filter((c) => c.calls.length > 0).map((c) => c.calls), ...draftGroups.values()],
+      config,
+    ),
     ...observed(calls),
     completed,
     eligible: eligible.length,

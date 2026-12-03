@@ -1,28 +1,36 @@
 import { createServerFn } from '@tanstack/react-start'
+import type { input } from 'zod'
+import type { operations, Operation } from './handler.server'
 
-export type RequestCommand = { op: string; [key: string]: unknown }
+type Fields<K extends Operation> = input<(typeof operations)[K]['schema']>
+export type CommandResult<K extends Operation> = Awaited<
+  ReturnType<(typeof operations)[K]['invoke']>
+>
 
-// Return domain errors as ordinary values so the production server preserves
-// the message that the employee can act on.
+// The registry lives on the server. Its types give each browser call exactly
+// the payload it accepts and the result its implementation actually returns.
 const execute = createServerFn({ method: 'POST' })
-  .validator((payload: RequestCommand) => {
-    if (!payload || typeof payload.op !== 'string') throw new Error('Не указана операция')
-    return payload
-  })
+  .validator((payload: unknown) => payload)
   .handler(async ({ data }) => {
     const { handle } = await import('./handler.server')
+    const { employeeMessage } = await import('./command-input')
     try {
       return { ok: true as const, value: await handle(data) }
     } catch (error) {
-      return {
-        ok: false as const,
-        error: error instanceof Error ? error.message : 'Операцию не удалось выполнить',
-      }
+      return { ok: false as const, error: employeeMessage(error) }
     }
   })
 
-export async function command(input: { data: RequestCommand }) {
-  const result = await execute(input)
+type NoFieldOperation = {
+  [K in Operation]: Fields<K> extends Record<string, never> ? K : never
+}[Operation]
+export function api<K extends NoFieldOperation>(op: K): Promise<CommandResult<K>>
+export function api<K extends Operation>(
+  op: K,
+  fields: Fields<NoInfer<K>>,
+): Promise<CommandResult<K>>
+export async function api(op: Operation, fields?: object) {
+  const result = await execute({ data: { ...fields, op } })
   if (!result.ok) throw new Error(result.error)
   return result.value
 }

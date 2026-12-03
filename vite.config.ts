@@ -9,6 +9,8 @@ export default defineConfig({
   plugins: [tailwind(), tanstackStart(), react(), nitro({
     preset: 'node-server',
     handlers: [
+      { route: '/api/v1/requests', handler: './src/server/http/requests.ts' },
+      { route: '/api/v1/requests/**', handler: './src/server/http/requests.ts' },
       { route: '/openai-device', handler: './src/server/device-proxy.ts' },
       { route: '/openai-device/**', handler: './src/server/device-proxy.ts' },
     ],

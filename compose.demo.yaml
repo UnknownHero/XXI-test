@@ -1,0 +1,10 @@
+# Use with compose.yaml and a separate project name. No provider, catalogue or browser required.
+x-review: &review
+  AGENT_MODE: fixture
+  AUTO_DISPATCH: 'false'
+  KNOWLEDGE_URL: ''
+services:
+  web:
+    environment: *review
+  worker:
+    environment: *review

@@ -1,34 +1,6 @@
-import type { FieldSpec } from './field-schema'
-import { EngineError } from './engine/api.ts'
-
-export type KnowledgeInput = {
-  title: string
-  description: string
-  fields: string[]
-  fieldSpecs?: FieldSpec[]
-}
-export type KnowledgeCard = KnowledgeInput & {
-  id: string
-  status: 'proposed' | 'verified'
-  source: 'seed' | 'agent' | 'human'
-  publishedVersion: number | null
-  version: number
-  updatedAt: string
-}
-export type ChatTemplate = KnowledgeInput & {
-  id: string
-  status: 'proposed' | 'verified'
-  answers?: Record<string, string>
-  errors?: Record<string, string>
-  missingFields: string[]
-}
-export type KnowledgeContext = {
-  cards: (KnowledgeInput & { id: string })[]
-  selectedId: string | null
-  previousAnswers?: Record<string, string>
-  previousErrors?: Record<string, string>
-  ownProposal?: KnowledgeInput | null
-}
+import { EngineError } from './engine/errors.ts'
+import type { KnowledgeInput, KnowledgeCard, KnowledgeContext } from './domain/knowledge.ts'
+export type { KnowledgeInput, KnowledgeCard, KnowledgeContext, ChatTemplate } from './domain/knowledge.ts'
 
 async function request<T>(path: string, method = 'GET', body?: object): Promise<T> {
   const headers: Record<string, string> = {}

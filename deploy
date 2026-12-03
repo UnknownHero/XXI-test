@@ -48,7 +48,7 @@ for target in application agent knowledge; do
 done
 
 # Read service settings from the checkout. Relative binds belong to /opt/xxi on the stand.
-env DESK_BIND=127.0.0.1 DESK_PORT=4173 COMPOSE_PROFILES='' \
+env AGENT_MODE=pi DESK_BIND=127.0.0.1 DESK_PORT=4173 COMPOSE_PROFILES='' \
   docker compose -p xxi --env-file /dev/null -f "$source_dir/compose.yaml" \
     config --format json --no-path-resolution |
   jq --arg application "$(cat "$work/application.tag")" --arg agent "$(cat "$work/agent.tag")" \

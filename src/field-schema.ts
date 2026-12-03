@@ -1,18 +1,5 @@
-export type FieldSpec = {
-  label: string
-  type: 'text' | 'textarea' | 'number' | 'date' | 'select' | 'multiselect'
-  options?: string[]
-  min?: number
-  max?: number
-  required?: boolean
-  integer?: boolean
-}
-export type FormSchema = { id?: string; fields: string[]; fieldSpecs?: FieldSpec[] }
-export type FieldResult = {
-  answers: Record<string, string>
-  missingFields: string[]
-  errors: Record<string, string>
-}
+import type { FieldSpec, FormSchema, FieldResult } from './domain/knowledge.ts'
+export type { FieldSpec, FormSchema, FieldResult } from './domain/knowledge.ts'
 const kinds = ['text', 'textarea', 'number', 'date', 'select', 'multiselect']
 const own = (o: object, k: string) => Object.hasOwn(o, k)
 const oneLine = (s: unknown): s is string =>

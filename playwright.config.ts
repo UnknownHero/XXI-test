@@ -2,6 +2,8 @@ import { defineConfig } from '@playwright/test'
 
 // Infrastructure and offline browser checks use an explicitly named test double.
 process.env.AGENT_MODE = process.env.LIVE_PI === '1' ? 'pi' : 'fixture'
+// The manual Compose profile is not a test default: each scenario controls its own switches.
+process.env.AUTO_DISPATCH = 'true'
 
 const baseURL = 'http://127.0.0.1:' + (process.env.E2E_PORT || '48271')
 export default defineConfig({

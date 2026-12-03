@@ -16,4 +16,8 @@ knowledge-files/
 .env
 .env.*
 evidence/*/
+!evidence/refactor/
+evidence/refactor/*
+!evidence/refactor/*.txt
+!evidence/refactor/*.md
 evidence/*.png

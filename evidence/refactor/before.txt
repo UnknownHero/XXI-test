@@ -1,0 +1,10 @@
+$ npm run check && npm run build && npm test (исходное рабочее дерево)
+ℹ tests 19
+ℹ pass 19
+ℹ fail 0
+
+$ playwright test e2e/lost-receipt.spec.ts --reporter=list (до исправления формы)
+    Error: expect(locator).toHaveValue(expected) failed
+    Expected: "Проверка квитанции: принтер 472"
+    Received: ""
+  1 failed

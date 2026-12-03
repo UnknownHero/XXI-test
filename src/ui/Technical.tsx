@@ -3,7 +3,7 @@ import { Calculator, ChevronDown, Cpu, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { pricing } from '../engine/pricing'
-import type { diagnostics, settings, summary } from '../engine/telemetry'
+import type { CommandResult } from '../server/actions'
 import {
   Alert,
   PanelTitle,
@@ -16,13 +16,9 @@ import {
 } from './shared'
 import './technical.css'
 
-type Config = ReturnType<typeof settings>
-type Totals = ReturnType<typeof summary>
-type Diagnostic = ReturnType<typeof diagnostics> & {
-  knowledgeActivity: { at: string; note: string }[]
-  manualBaselineRub: number
-  history: { at: string; status: string; note: string }[]
-}
+type Totals = CommandResult<'technical'>
+type Config = Totals['settings']
+type Diagnostic = CommandResult<'diagnostics'>
 const fmt = (n: number | null | undefined, digits = 2) =>
   n == null || !Number.isFinite(n)
     ? '—'
@@ -272,10 +268,12 @@ export function Technical({ actor }: { actor: Actor }) {
     </div>
   )
 }
-function DiagnosticsBody({ id, chatId }: { id?: string; chatId?: string }) {
+type DiagnosticsTarget = { id: string } | { chatId: string }
+function DiagnosticsBody(target: DiagnosticsTarget) {
+  const subject = 'id' in target ? target.id : target.chatId
   const res = useResource<Diagnostic | null>(
-    'diag-' + (id || chatId),
-    () => api('diagnostics', id ? { id } : { chatId }),
+    'diag-' + subject,
+    () => api('diagnostics', target),
     null,
     4000,
   )
@@ -399,13 +397,13 @@ function DiagnosticsBody({ id, chatId }: { id?: string; chatId?: string }) {
         </section>
       )}
       {d.history.some((h) =>
-        ['route_confirmed', 'delivery_started', 'delivery_retry', 'delivered'].includes(h.status),
+        ['route_confirmed', 'delivery_started', 'delivery_retry', 'delivery_conflict', 'delivery_blocked', 'delivered'].includes(h.status),
       ) && (
         <div className="tc-call">
           <strong>Решения и передача по HTTP</strong>
           {d.history
             .filter((h) =>
-              ['route_confirmed', 'delivery_started', 'delivery_retry', 'delivered'].includes(
+              ['route_confirmed', 'delivery_started', 'delivery_retry', 'delivery_conflict', 'delivery_blocked', 'delivered'].includes(
                 h.status,
               ),
             )
@@ -420,7 +418,7 @@ function DiagnosticsBody({ id, chatId }: { id?: string; chatId?: string }) {
     </div>
   )
 }
-export function TicketDiagnostics({ id, chatId }: { id?: string; chatId?: string }) {
+export function TicketDiagnostics(target: DiagnosticsTarget) {
   const [open, setOpen] = useState(false)
   return (
     <details className="wb-panel tc-collapse" onToggle={(e) => setOpen(e.currentTarget.open)}>
@@ -429,7 +427,7 @@ export function TicketDiagnostics({ id, chatId }: { id?: string; chatId?: string
         Техническая диагностика
         <ChevronDown size={16} />
       </summary>
-      {open && <DiagnosticsBody id={id} chatId={chatId} />}
+      {open && <DiagnosticsBody {...target} />}
     </details>
   )
 }

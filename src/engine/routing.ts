@@ -1,5 +1,6 @@
 import { matchingCard } from '../typed-turn.ts'
 import { extractFormFields } from '../field-schema.ts'
+import { isSupplyRequest } from '../supply-intake.ts'
 import type { ChatTemplate } from '../knowledge-client.ts'
 
 // Локальный детерминированный имитатор ИИ. Словарь и черновики меняются здесь.
@@ -22,12 +23,43 @@ const rules = [
   },
 ] as const
 
+// The fixture has no semantic risk classifier. Never infer a routine handoff from
+// a completed order when the same conversation flags an incident or mixed work.
+export function requiresManualReview(text: string) {
+  return (
+    /опасност|опасно|угроз|задымлен|пожар|искрит|травм|пострада|авари|риск для|нужно согласован|требуется согласован/iu.test(
+      text,
+    ) ||
+    (rules.some((rule) => rule.clue.test(text)) && /шприц/iu.test(text))
+  )
+}
+
 // A saved template can outlive a change of topic. Require evidence in the current turn.
-export function continuesSupplyOrder(text: string, card: Pick<ChatTemplate,'id'|'fields'|'fieldSpecs'>) {
-  if (card.id !== 'syringes' || rules.some(rule => rule.clue.test(text)) ||
-      /отмен|вместо|ошибся|ошиблась|не нужны|уже не надо|не про шприц|другой (?:вопрос|запрос)/iu.test(text)) return false
+export function continuesSupplyOrder(
+  text: string,
+  card: Pick<ChatTemplate, 'id' | 'fields' | 'fieldSpecs'>,
+) {
+  if (
+    card.id !== 'syringes' ||
+    rules.some((rule) => rule.clue.test(text)) ||
+    (isSupplyRequest(text) && !/шприц/iu.test(text)) ||
+    /отмен|вместо|ошибся|ошиблась|не нуж(?:ны|ен|на|но)|не надо|не (?:заказыва|присыла|отправля)|не (?:про )?шприц|друг(?:ой|ая) (?:вопрос|запрос|заявка)/iu.test(
+      text,
+    )
+  )
+    return false
   const fields = extractFormFields(card, text)
-  return /шприц/iu.test(text) || /^\d+(?:[.,]\d+)?$/u.test(text.trim()) || Object.keys(fields.answers).length > 0 || Object.keys(fields.errors).length > 0
+  return (
+    /шприц/iu.test(text) ||
+    /^\d+(?:[.,]\d+)?$/u.test(text.trim()) ||
+    Object.keys(fields.answers).length > 0 ||
+    Object.keys(fields.errors).length > 0
+  )
+}
+
+export const bundledSyringes = {
+  id: 'syringes',
+  fields: ['К какой дате нужны', 'Вид шприцев', 'Количество'],
 }
 
 type PublishedCard = { id: string; title: string; fields: string[] }
@@ -75,6 +107,12 @@ export function suggest(
       'Автор сообщил, что дополнительных сведений нет. Определите дальнейшие действия.',
       'Дополнительные факты недоступны автору.',
     )
+  if (requiresManualReview(text))
+    return decision(
+      { route: 'Уточнение', responder: 'dispatcher' },
+      'Проверьте риски и порядок исполнения.',
+      'Требуется ручная оценка ситуации.',
+    )
   const normalized = text.toLocaleLowerCase('ru')
   const syringes = /шприц/u.test(normalized)
   const selected = catalogue.find((c) => c.title === template?.title)
@@ -85,7 +123,15 @@ export function suggest(
     (syringes ? ['Вид шприцев', 'Количество', 'К какой дате нужны'] : undefined)
   if (fields) {
     const gathered = new Set(template?.fields.filter((f) => !template.missingFields.includes(f)))
-    const missing = fields.filter((f) => !gathered.has(f) && !fieldProvided(f, text))
+    // Without a catalogue the fixture still knows the bundled syringe fields.
+    // Use their typed extraction rather than accepting a date/quantity by shape.
+    const bundled =
+      !published && !template && syringes
+        ? extractFormFields(bundledSyringes, text.replace(/^Уточнение: /gmu, ''))
+        : null
+    const missing = fields.filter((f) =>
+      bundled ? bundled.missingFields.includes(f) : !gathered.has(f) && !fieldProvided(f, text),
+    )
     if (missing.length)
       return decision(
         { route: 'Уточнение', responder: 'applicant' },
@@ -124,7 +170,9 @@ export function suggest(
   if (matches.length > 1 || fields)
     return decision(
       { route: 'Уточнение', responder: 'dispatcher' },
-      'Определите ответственную службу и порядок исполнения.',
+      matches.length > 1
+        ? 'Определите ответственную службу и порядок исполнения.'
+        : 'Определите ответственную службу.',
       matches.length > 1
         ? 'В заявке одновременно указаны работы ИТ и эксплуатации.'
         : 'Для описанной работы не определена ответственная служба.',

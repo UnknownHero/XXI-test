@@ -31,7 +31,7 @@
     <text class="label" x="65" y="454">У ИТ под этим номером другой текст</text>
     <text class="body" x="65" y="481">Отправка остановится. Елена сверяет</text>
     <text class="body" x="65" y="507">запись с ИТ. После исправления она</text>
-    <text class="body" x="65" y="533">возобновляет доставку из карточки.</text>
+    <text class="body" x="65" y="533">возобновляет доставку из заявки.</text>
   </g>
   <g aria-hidden="true"><path class="edge" d="M31 176V453H49"/><path class="edge" d="M31 225H49"/><path class="edge" d="M31 339H49"/></g>
   <g aria-hidden="true"><path class="edge" d="M514 245h23V561h-43v13"/><path class="wire" d="M514 359h23"/><circle cx="537" cy="359" r="3" fill="#426879"/><path class="wire" d="M514 486h23"/><circle cx="537" cy="486" r="3" fill="#426879"/></g>

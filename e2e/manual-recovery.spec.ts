@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test'
 
-test('Восстановление Pi не стирает черновик автора и не выбирает адресата нового шага', async ({
+import { openTicket, seedRegistered } from './registered-fixture'
+
+test('Восстановление Pi сохраняет черновик автора и не переадресует набранное сообщение при смене шага', async ({
   browser,
   baseURL,
 }) => {
@@ -19,13 +21,25 @@ test('Восстановление Pi не стирает черновик ав�
   }
   try {
     await paused(true)
+    await page.clock.install({ time: new Date('2037-01-03T12:00:00Z') })
     await page.goto('/')
     await page.getByRole('button', { name: /Анна.*МХЦ/ }).click()
-    const intake = page.locator('form').filter({ has: page.getByLabel('Что произошло?') })
-    await intake.getByLabel('Что произошло?').fill('Нужны шприцы')
-    await intake.getByRole('button', { name: 'Зарегистрировать заявку', exact: true }).click()
-    await page.getByRole('button', { name: 'Открыть карточку' }).click()
-    const form = page.getByRole('form', { name: 'Сообщение автора' })
+    const { number } = await seedRegistered(page, { text: 'Нужны шприцы' })
+    await openTicket(page, number)
+    const thread = page.locator('.tk-thread')
+    const phase = page.locator('main header [data-phase]')
+    await expect(phase).toHaveAttribute('data-phase', 'agent_unavailable')
+    const form = page.locator(`.tk-thread ~ form[data-composer-for="${number}"]`)
+    const send = form.getByRole('button', { name: 'Отправить', exact: true })
+    // Even a device years ahead cannot skip the minute. Reloading uses the server clock again.
+    const handoff = form.getByRole('button', { name: 'Передать сохранённую заявку диспетчеру' })
+    await expect(handoff).toHaveCount(0)
+    await page.reload()
+    await openTicket(page, number)
+    await expect(form).toBeVisible()
+    await expect(handoff).toHaveCount(0)
+    await page.clock.fastForward(60_000)
+    await expect(handoff).toBeEnabled()
     const recipient = form.getByRole('combobox', { name: 'Кому', exact: true })
     await expect(recipient).toHaveValue('dispatcher')
     const note = form.getByRole('textbox', { name: 'Описание или дополнение' })
@@ -41,10 +55,10 @@ test('Восстановление Pi не стирает черновик ав�
       'true',
     )
     // Reloading the ticket resource also happens on its normal polling interval.
-    await expect(page.getByRole('main').getByText(/Кто отвечает · Автор заявки/)).toBeVisible()
-    // The question is a new write. Preserve the unsent draft and ask where to send it.
+    await expect(phase).toHaveAttribute('data-phase', 'author_wait')
+    await expect(page.getByRole('main').getByText('Ждём ответа автора.', { exact: true })).toBeVisible()
+    // A draft already addressed to the dispatcher must not silently go to the agent.
     await expect(recipient).toHaveValue('')
-    const send = form.getByRole('button', { name: 'Отправить', exact: true })
     await expect(send).toBeDisabled()
     await expect(form.getByLabel('Шаблон формы')).toHaveCount(0)
     await mode.selectOption({ label: 'Текстом' })
@@ -61,7 +75,7 @@ test('Восстановление Pi не стирает черновик ав�
     await paused(false)
     await expect(input).toHaveValue('97')
     await send.click()
-    const log = page.getByRole('log', { name: 'Переписка по заявке' })
+    const log = thread.getByRole('log', { name: 'Переписка по заявке' })
     await expect(log.locator('[data-history-phase=manual_review]')).toHaveCount(1)
     await expect(log).not.toContainText('Для кабинета 42')
     await expect(log.locator('[data-history-phase=author_replied]')).toContainText(

@@ -22,7 +22,7 @@
     <text class="label" x="32" y="228">Агент вернул вопрос для Анны</text>
     <text class="body" x="32" y="255">«Какие ножницы, сколько и к какой дате?»</text>
     <text class="body" x="32" y="281">Автодиспетчер отправляет этот вопрос.</text>
-    <text class="body" x="32" y="307">Анна отвечает в карточке: «Количество — 3».</text>
+    <text class="body" x="32" y="307">Анна отвечает в заявке: «Количество — 3».</text>
   </g>
   <path class="edge" d="M280 322v20"/>
   <g id="next-question"><rect x="18" y="344" width="524" height="124" rx="10" fill="#fff4e1" stroke="#d9b67f"/>

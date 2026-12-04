@@ -79,7 +79,7 @@ export function takeOverChat(actorId: string, id: string, requestedService: Serv
       content.length <= 4000
         ? content
         : content.slice(0, 1700) +
-          '\n[… Полная переписка доступна в карточке …]\n' +
+          '\n[… Полная переписка доступна в заявке …]\n' +
           content.slice(-2200)
     const ticket = registerChatTicket(String(chat.owner), {
       chatId: id,

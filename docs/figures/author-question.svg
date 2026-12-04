@@ -34,7 +34,7 @@
   <g id="delivered"><rect x="18" y="488" width="524" height="98" rx="10" fill="#eaf3fa" stroke="#acc2d1"/>
     <text class="label" x="32" y="518">ИТ получила одну задачу</text>
     <text class="body" x="32" y="545">Павел берёт её в работу. Ответ Анны</text>
-    <text class="body" x="32" y="571">и решение Елены остаются в той же карточке.</text>
+    <text class="body" x="32" y="571">и решение Елены остаются в той же заявке.</text>
   </g>
   <path class="edge" d="M280 586v20"/>
   <g id="done"><rect x="18" y="608" width="524" height="98" rx="10" fill="#e5f4ed" stroke="#8ebbab"/>

@@ -11,7 +11,7 @@ function transcript(page: Page) {
 async function requestIT(author: Page) {
   await author.goto('/')
   await author.getByRole('button', { name: /Анна.*МХЦ/ }).click()
-  await author.getByRole('button', { name: 'Начать диалог' }).click()
+  await author.getByRole('button', { name: 'Новая заявка', exact: true }).click()
   const form = replyCard(author)
   await form.getByLabel('Кому', { exact: true }).selectOption('ИТ')
   await expect(form.getByLabel('Шаблон формы')).toHaveCount(0)
@@ -84,7 +84,8 @@ test('Service keeps its comment without promoting a pending acceptance to comple
   try {
     await openAs(dispatcher, number)
     const route = replyCard(dispatcher)
-    await expect(route.getByLabel('Кому', { exact: true })).toHaveValue('ИТ')
+    await expect(route.getByLabel('Кому', { exact: true })).toHaveValue('agent')
+    await route.getByLabel('Кому', { exact: true }).selectOption('ИТ')
     await route.getByRole('button', { name: 'Отправить', exact: true }).click()
     await expect(transcript(dispatcher).locator('[data-history-phase="delivered"]')).toBeVisible()
     await openAs(writer, number, true)

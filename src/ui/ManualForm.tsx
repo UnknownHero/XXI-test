@@ -3,6 +3,7 @@ import { Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import type { ManualFormOptions } from '../domain/forms'
+import { serverNow } from '../server/actions'
 import { services, type Service } from '../domain/ticket'
 import { TypedFields } from './TypedFields'
 import { useComposerDraft } from './useComposerDraft'
@@ -29,7 +30,8 @@ type TicketProps = {
 type ChatProps = {
   actor: Actor
   chat: Chat
-  onChat: (chat: Chat, registered?: boolean) => void
+  openRegistered: (id: string) => void
+  onChat: (chat: Chat) => void
   onDone: (ticket: Detail) => void
   refresh: () => void
 }
@@ -59,6 +61,20 @@ export function ChatAuthorComposer(props: ChatProps) {
   return <AuthorComposer key={props.chat.id} {...props} />
 }
 
+// Use the persisted send time: reopening the chat or retrying the agent must not restart the minute.
+function useHandoffReady(at?: string | null) {
+  const deadline = at ? Date.parse(at) + 60_000 : 0
+  const [, wake] = useState(0)
+  useEffect(() => {
+    const remaining = deadline - serverNow()
+    if (remaining > 0) {
+      const timer = setTimeout(() => wake((n) => n + 1), Math.ceil(remaining))
+      return () => clearTimeout(timer)
+    }
+  }, [deadline])
+  return serverNow() >= deadline
+}
+
 function AuthorComposer(props: ChatProps | TicketProps) {
   const chat = 'chat' in props ? props.chat : undefined
   const ticket = 'ticket' in props ? props.ticket : undefined
@@ -76,7 +92,7 @@ function AuthorComposer(props: ChatProps | TicketProps) {
         ? `supplement:${questionId}`
         : 'registered:0'
   // Pausing/resuming an agent is not a new turn: a started intake form stays editable.
-  const full = !['handoff', 'readOnly'].includes(mode)
+  const full = !chat?.ticketId && !['handoff', 'readOnly'].includes(mode)
   const options = useResource<ManualFormOptions | null>(
     JSON.stringify([
       kind,
@@ -95,23 +111,28 @@ function AuthorComposer(props: ChatProps | TicketProps) {
   const observed = options.data?.revision
   const inSync = !observed || observed === baseRevision || observed.startsWith(baseRevision + ':')
   const data = inSync ? options.data : null
-  const draft = useComposerDraft(turn, data)
+  const assignedForm =
+    mode === 'question' && questionId > 0 && ticket?.template?.assignedQuestion === questionId
+  const draft = useComposerDraft(turn, data, assignedForm)
   const [target, setTarget] = useState<{ to: Recipient; turn: string } | null>(null)
-  const defaultTo: Recipient = supplement
-    ? 'thread'
-    : chat || (mode === 'question' && !ticket?.manual && !ticket?.agentPaused)
-      ? 'agent'
-      : 'dispatcher'
+  const allowAgent = !!chat || mode === 'question'
+  const defaultTo: Recipient = supplement ? 'thread' : allowAgent ? 'agent' : 'dispatcher'
   // Untouched new turns can pick a sensible default. A dirty draft never silently
   // changes recipient: if its turn expired, explicitly choose where to reuse it.
   const to = target?.turn === turn ? target.to : draft.hasDraft && target ? '' : defaultTo
   const mark = () => {
     if (to && target?.turn !== turn) setTarget({ to, turn })
   }
-  const allowAgent = !!chat || mode === 'question'
   const agent = to === 'agent'
   const department = to === 'ИТ' || to === 'Эксплуатация' ? to : null
-  const saved = !!chat?.messages.some((m) => m.role === 'user')
+  const lastMessage = chat?.messages.findLast((m) => m.role === 'user')
+  const saved = !!lastMessage
+  const lastSend = ticket?.history.findLast(
+    (h) => h.status === 'author_replied' || h.status === 'agent_delegated',
+  )
+  const handoffReady = useHandoffReady(
+    ticket ? (lastSend?.at ?? ticket.createdAt) : lastMessage?.at,
+  )
   const retry = agent && !!chat?.pending
   const confirm = agent && !retry && !!chat?.draftVersion && !!chat.draft && draft.empty
   const bareHandoff =
@@ -144,16 +165,25 @@ function AuthorComposer(props: ChatProps | TicketProps) {
     setAttempt(null)
   }, [chat, attempt])
 
+  const registeredId = chat?.ticketId
+  const openRegistered = 'chat' in props ? props.openRegistered : undefined
+  const recover = !!draft.text || draft.editedForms.length > 0
+  useEffect(() => {
+    if (registeredId && !recover) openRegistered?.(registeredId)
+  }, [registeredId, recover, openRegistered])
+
   // Plain handoff must not wait for a model or form options. For
   // ticket questions the revision comes from the server, not from local time.
   const revision = data?.revision ?? (inSync && chat && !chat.template ? baseRevision : null)
   const handOnly = bareHandoff || (mode === 'intake' && !draft.hasDraft)
-  const hasContent = Boolean(draft.body || (!agent && chat && saved && draft.empty))
+  const savedChatHandoff = !agent && saved && draft.empty
+  const hasContent = Boolean(draft.body || (savedChatHandoff && handoffReady))
   const canWrite = !!to && (!agent || allowAgent) && (!supplement || to === 'thread')
   const enabled =
     !busy &&
-    (handOnly ||
-      (inSync &&
+    (handOnly
+      ? handoffReady
+      : inSync &&
         !draft.needsModeChoice &&
         canWrite &&
         !(agent && helper.busy) &&
@@ -164,14 +194,15 @@ function AuthorComposer(props: ChatProps | TicketProps) {
               (!draft.card || !options.error) &&
               draft.body.length <= limit &&
               hasContent &&
-              (agent || supplement || !!revision)))))
-  const label = bareHandoff
-    ? 'Передать сохранённую заявку диспетчеру'
-    : retry
-      ? 'Повторить запрос'
-      : confirm
-        ? 'Зарегистрировать заявку'
-        : 'Отправить'
+              (agent || supplement || !!revision))))
+  const label =
+    handOnly || (savedChatHandoff && !department)
+      ? 'Передать сохранённую заявку диспетчеру'
+      : retry
+        ? 'Повторить запрос'
+        : confirm
+          ? 'Зарегистрировать заявку'
+          : 'Отправить'
 
   function submit(e: FormEvent) {
     e.preventDefault()
@@ -188,10 +219,7 @@ function AuthorComposer(props: ChatProps | TicketProps) {
       void (confirm ? manual : helper).run(async () => {
         try {
           if (confirm && props.chat.draftVersion) {
-            props.onChat(
-              await api('confirmChat', { id, draftVersion: props.chat.draftVersion }),
-              true,
-            )
+            props.onChat(await api('confirmChat', { id, draftVersion: props.chat.draftVersion }))
           } else if (props.chat.pending) {
             const { messageId, text } = props.chat.pending
             props.onChat(await api('say', { id, text, messageId }))
@@ -234,44 +262,70 @@ function AuthorComposer(props: ChatProps | TicketProps) {
       })
     }
   }
-  if (mode === 'readOnly' && !draft.hasDraft) return null
+  if (registeredId && openRegistered) {
+    if (!recover) return null
+    return (
+      <section className="reply-card" aria-label="Неотправленный черновик">
+        <strong>Заявка зарегистрирована</strong>
+        <p>Эти сведения не отправлены. Скопируйте нужное перед переходом в заявку.</p>
+        {draft.text && <Textarea aria-label="Неотправленный текст" value={draft.text} readOnly />}
+        {draft.editedForms.map(([key, form]) => (
+          <div key={key}>
+            <strong>{form.card.title}</strong>
+            <dl>
+              {form.card.fields.map((field) => (
+                <div key={field}>
+                  <dt>{field}</dt>
+                  <dd>{form.edits[field] ?? form.initial[field]}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ))}
+        <Button type="button" onClick={() => openRegistered(registeredId)}>
+          Открыть зарегистрированную заявку
+        </Button>
+      </section>
+    )
+  }
+  if (!draft.hasDraft && (mode === 'readOnly' || (bareHandoff && !handoffReady))) return null
   const number = (chat ?? ticket)!.number
   const isLocked = busy || readOnly
+  const waitingForForm = assignedForm && options.loading && !draft.hasDraft
+  const inlineSend = !!chat && !draft.card && !draft.needsModeChoice && label === 'Отправить'
+  const sendButton = mode !== 'readOnly' && !((handOnly || savedChatHandoff) && !handoffReady) && (
+    <Button className="wb-primary wb-compact" type="submit" disabled={!enabled || waitingForForm}>
+      <Send size={14} />
+      {label}
+    </Button>
+  )
   return (
     <form
-      className="kx-chat-form reply-card"
+      className="reply-card"
       data-composer-for={number}
       aria-label="Сообщение автора"
       onSubmit={submit}
     >
-      <header>
-        <h3>
-          {mode === 'readOnly' ? 'Неотправленный ответ' : 'Ответ в диалоге'} {number}
-        </h3>
-        <p className="reply-from">
-          От: <strong>{props.actor.name}</strong> · Автор заявки
-        </p>
-      </header>
+      {!chat && !bareHandoff && (
+        <header>
+          <h3>
+            {mode === 'readOnly' ? 'Неотправленный ответ' : 'Ответ в диалоге'} {number}
+          </h3>
+          <p className="reply-from">
+            От: <strong>{props.actor.name}</strong> · Автор заявки
+          </p>
+        </header>
+      )}
       {ticket?.currentQuestion && (mode === 'question' || supplement) && (
         <blockquote className="reply-context">
           <strong>Ответ на вопрос</strong>
           <p>{ticket.currentQuestion}</p>
         </blockquote>
       )}
-      {bareHandoff && (
-        <p className="reply-to">
-          Кому: <strong>Диспетчер</strong>. Сохранённая заявка перейдёт на ручной разбор.
-        </p>
-      )}
-      {supplement && to && (
-        <p className="reply-to">
-          Кому: <strong>Участники заявки</strong>
-        </p>
-      )}
       {showFields && (
         <>
           {(!supplement || !to) && !readOnly && (
-            <label className="wb-field">
+            <label className="wb-field reply-recipient">
               Кому
               <select
                 className="wb-select"
@@ -291,7 +345,7 @@ function AuthorComposer(props: ChatProps | TicketProps) {
                   </option>
                 )}
                 {supplement ? (
-                  <option value="thread">Участники заявки</option>
+                  <option value="thread">В чат заявки</option>
                 ) : (
                   <option value="dispatcher">Диспетчер</option>
                 )}
@@ -319,24 +373,8 @@ function AuthorComposer(props: ChatProps | TicketProps) {
               Запрошенный отдел: {department}. Переписку получит диспетчер и подтвердит назначение.
             </small>
           )}
-          {!readOnly &&
-            !department &&
-            !supplement &&
-            to &&
-            !(agent && (chat ?? ticket)?.agentPaused) && (
-              <small>
-                {confirm
-                  ? 'Готовый черновик будет зарегистрирован под этим номером.'
-                  : agent
-                    ? 'Ответ получит ИИ-помощник.'
-                    : 'Ответ получит диспетчер для ручного разбора.'}
-              </small>
-            )}
           {agent && (chat ?? ticket)?.agentPaused && (
-            <small>
-              Помощник на паузе. Сообщение сохранится до возобновления работы. Чтобы передать его
-              человеку сейчас, выберите диспетчера.
-            </small>
+            <small>Помощник на паузе. Сообщение сохранится до возобновления работы.</small>
           )}
           {supplement && (
             <small>Дополнение к вопросу в этой заявке. Повторной доставки не будет.</small>
@@ -357,7 +395,7 @@ function AuthorComposer(props: ChatProps | TicketProps) {
           ))}
           {!inSync && (
             <small role="status">
-              Вопрос изменился. Дождитесь обновления карточки, прежде чем отправлять ответ.
+              Вопрос изменился. Дождитесь обновления заявки, прежде чем отправлять ответ.
             </small>
           )}
           {(data?.form || (draft.needsModeChoice && !readOnly)) && (
@@ -383,19 +421,21 @@ function AuthorComposer(props: ChatProps | TicketProps) {
                   {data?.form && <option value="form">По форме</option>}
                 </select>
               </label>
-              {data?.form && <strong>{data.form.title}</strong>}
+              {draft.card && <strong>{draft.card.title}</strong>}
             </div>
           )}
-          {draft.needsModeChoice ? (
+          {waitingForForm ? (
+            <small role="status">Открываем форму диспетчера…</small>
+          ) : draft.needsModeChoice ? (
             <small role="status">
               Прежняя форма не выбрана для текущего шага. Её поля не будут отправлены.
             </small>
           ) : !draft.card ? (
-            <label className="wb-field">
-              Описание или дополнение
+            <div className={inlineSend ? 'chat-input-line' : undefined}>
               <Textarea
+                aria-label="Описание или дополнение"
                 className="wb-textarea small"
-                placeholder="Напишите ответ выбранному адресату…"
+                placeholder="Напишите сообщение…"
                 maxLength={limit}
                 value={draft.text}
                 readOnly={readOnly}
@@ -405,7 +445,8 @@ function AuthorComposer(props: ChatProps | TicketProps) {
                   draft.write(e.target.value)
                 }}
               />
-            </label>
+              {inlineSend && sendButton}
+            </div>
           ) : (
             <TypedFields
               key={draft.key}
@@ -430,8 +471,8 @@ function AuthorComposer(props: ChatProps | TicketProps) {
               изменения помощнику.
             </small>
           )}
-          {saved && !agent && (
-            <small>Сохранённая переписка будет передана вместе с дополнением, если оно есть.</small>
+          {saved && !agent && handoffReady && (
+            <small>Диспетчер получит переписку и ваше дополнение, если оно есть.</small>
           )}
           {retry && (
             <small>
@@ -444,12 +485,7 @@ function AuthorComposer(props: ChatProps | TicketProps) {
       )}
       {manual.error && <Alert>{manual.error}</Alert>}
       {helper.error && <Alert>{helper.error}</Alert>}
-      {mode !== 'readOnly' && (
-        <Button className="wb-primary wb-compact" type="submit" disabled={!enabled}>
-          <Send size={14} />
-          {label}
-        </Button>
-      )}
+      {!inlineSend && sendButton}
     </form>
   )
 }

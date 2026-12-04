@@ -5,9 +5,9 @@ test('Одна отправка: адресат сохраняет ввод, о�
 }) => {
   await page.goto('/')
   await page.getByRole('button', { name: /Анна.*МХЦ/ }).click()
-  await page.getByRole('button', { name: 'Начать диалог' }).click()
+  await page.getByRole('button', { name: 'Новая заявка', exact: true }).click()
   const main = page.getByRole('main')
-  const number = (await main.locator('.wb-id-tag').innerText()).trim()
+  const number = (await main.getByRole('heading', { level: 1 }).locator('.wb-id-tag').innerText()).trim()
   const thread = main
     .locator('.wb-thread, .tk-thread')
     .filter({ has: page.getByText(number, { exact: true }) })
@@ -74,7 +74,7 @@ test('Одна отправка: адресат сохраняет ввод, о�
   await page.getByRole('button', { name: /Елена/ }).click()
   await page.getByRole('navigation').locator(`button[data-number="${number}"]`).click()
   await expect(form).toHaveCount(1)
-  await expect(to).toHaveValue('ИТ')
+  await expect(to).toHaveValue('agent')
   await expect(send).toHaveCount(1)
   await expect(send).toHaveAccessibleName('Отправить')
   await to.selectOption('message')
@@ -97,9 +97,9 @@ test('Передача человеку не дожидается ответа �
 }) => {
   await page.goto('/')
   await page.getByRole('button', { name: /Анна.*МХЦ/ }).click()
-  await page.getByRole('button', { name: 'Начать диалог' }).click()
+  await page.getByRole('button', { name: 'Новая заявка', exact: true }).click()
   const form = page.locator('main .wb-thread ~ .reply-card[data-composer-for]')
-  const number = (await page.getByRole('main').locator('.wb-id-tag').innerText()).trim()
+  const number = (await page.getByRole('heading', { level: 1 }).locator('.wb-id-tag').innerText()).trim()
   const note = 'Нужна помощь с принтером на посту'
   await form.getByRole('textbox', { name: 'Описание или дополнение' }).fill(note)
   let release!: () => void

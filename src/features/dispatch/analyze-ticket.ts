@@ -1,5 +1,5 @@
 import { classify } from '../../agent-client.ts'
-import { suggest } from '../../engine/routing.ts'
+import { bundledSyringes, requiresManualReview, suggest } from '../../engine/routing.ts'
 import { proposalInput } from '../../engine/ticket-proposal.ts'
 import { chatKnowledge, type KnowledgeContext } from '../../knowledge-client.ts'
 import { fixture, modelDelay, sleep, type Job } from '../processing/lease.ts'
@@ -8,6 +8,7 @@ import { dispatch } from '../../infrastructure/sqlite/repositories/dispatch.ts'
 import {
   assessRecommendation,
   classifierContext,
+  continuesOrder,
   fixtureTemplateId,
   ticketTurn,
 } from './template-policy.ts'
@@ -17,7 +18,7 @@ function readTurn(job: Job) {
     job.id,
   )
   return {
-    turn: ticketTurn(job.text, originalText, answer, template),
+    turn: ticketTurn(job.text, originalText, answer, template, question, !!dispatcherInstruction),
     dispatcherInstruction,
     lastQuestion: question ?? undefined,
   }
@@ -54,11 +55,15 @@ export async function analyzeTicket(job: Job): Promise<TicketAnalysis> {
   const { turn, lastQuestion, dispatcherInstruction } = readTurn(job)
   const knowledge = await loadKnowledge(turn)
   const { template, options } = classifierContext(turn, knowledge)
+  const order = turn.prior ?? (!knowledge && /шприц/iu.test(turn.original) ? bundledSyringes : null)
+  const changedOrder = turn.earlier && order?.id === 'syringes' && !continuesOrder(turn, order)
   const model: ModelRecommendation = fixture
     ? {
         ...suggest(
-          dispatcherInstruction ? job.text + '\nДиспетчер: ' + dispatcherInstruction : job.text,
-          template,
+          // The instruction is not an applicant answer. In particular its examples
+          // must never satisfy missing fields or select a service in fixture mode.
+          changedOrder ? 'Уточнение: ' + turn.latest : job.text,
+          changedOrder ? undefined : template,
           knowledge?.cards,
         ),
         templateId: fixtureTemplateId(turn, knowledge),
@@ -69,5 +74,24 @@ export async function analyzeTicket(job: Job): Promise<TicketAnalysis> {
         { ticketId: job.id },
         { ...options, lastQuestion, dispatcherInstruction },
       )
+  if (
+    fixture &&
+    dispatcherInstruction &&
+    (requiresManualReview(job.text + '\n' + dispatcherInstruction) ||
+      /не (?:отправля|передава)|приостанов|согласован/iu.test(dispatcherInstruction))
+  ) {
+    return {
+      model,
+      state: turn.prior,
+      proposed: null,
+      result: {
+        source: model.source,
+        responder: 'dispatcher',
+        route: 'Уточнение',
+        reason: 'В инструкции указано дополнительное условие передачи.',
+        reply: 'Проверьте условия и безопасность передачи в службу.',
+      },
+    }
+  }
   return assessRecommendation(turn, model, knowledge)
 }

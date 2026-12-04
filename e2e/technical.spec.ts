@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openTicket, seedRegistered } from './registered-fixture'
 
 test('Диспетчер приостанавливает разбор, меняет расчёт и возобновляет автоматическую доставку', async ({
   page,
@@ -23,31 +24,28 @@ test('Диспетчер приостанавливает разбор, меня
   await button('Сохранить параметры').click()
   await expect(page.locator('main')).toContainText('144 ₽')
   await sign('Администратор', /Анна/)
-  await page
-    .getByPlaceholder(/Опишите|Например/)
-    .last()
-    .fill('Не работает принтер у стойки. Техническая проверка.')
-  await button('Зарегистрировать заявку').click()
-  const unavailableBadge = page.locator('main [data-phase="agent_unavailable"]')
-  await expect(unavailableBadge).toHaveText('Агент недоступен')
-  const number = await page.locator('.wb-receipt-code b').innerText()
-  await button('Открыть карточку').click()
+  await page.clock.install()
+  const { number } = await seedRegistered(page, {
+    text: 'Не работает принтер у стойки. Техническая проверка.',
+  })
+  await openTicket(page, number)
+  const thread = page.locator('.tk-thread')
+  const log = thread.getByRole('log', { name: 'Переписка по заявке' })
+  const unavailableBadge = page.locator('main header [data-phase="agent_unavailable"]')
   await expect(unavailableBadge).toHaveText('Агент недоступен')
   await expect(
     page.locator('nav button[data-number="' + number + '"] [data-phase="agent_unavailable"]'),
   ).toBeVisible()
-  const authorForm = page.getByRole('form', { name: 'Сообщение автора' })
-  await expect(authorForm.getByRole('button', { name: 'Отправить', exact: true })).toBeVisible()
-  await expect(
-    page.getByText(/Можно передать диспетчеру или дождаться автоматического повтора/),
-  ).toBeVisible()
-  await expect(page.locator('[data-history-phase="analysis_started"]')).toHaveCount(0)
-  await expect(page.locator('[data-history-phase="agent_unavailable"]')).toHaveCount(0)
-  await button('Новая заявка').click()
-  await button('Начать диалог').click()
+  const authorForm = page.locator(`.tk-thread ~ form[data-composer-for="${number}"]`)
+  await expect(authorForm.locator('button[type="submit"]:enabled')).toHaveCount(0)
+  await expect(thread).toContainText('Разбор продолжится, когда помощник будет доступен.')
+  await expect(page.locator('[data-audit-phase="analysis_started"]')).toHaveCount(0)
+  await expect(page.locator('[data-audit-phase="agent_unavailable"]')).toHaveCount(0)
+  await page.getByRole('navigation').getByRole('button', { name: 'Новая заявка', exact: true }).click()
   await expect(unavailableBadge).toHaveText('Агент недоступен')
-  const chat = page.locator('.wb-thread ~ form.reply-card[data-composer-for][aria-label="Сообщение автора"]')
+  const chat = page.locator('section:has([role="log"]) ~ form[data-composer-for][aria-label="Сообщение автора"]')
   const recipient = chat.getByRole('combobox', { name: 'Кому', exact: true })
+  await expect(recipient).toHaveValue('agent')
   await recipient.selectOption('dispatcher')
   const send = chat.getByRole('button', { name: 'Отправить', exact: true })
   await expect(send).toBeVisible()
@@ -56,7 +54,10 @@ test('Диспетчер приостанавливает разбор, меня
   await send.click()
   await expect(page.getByRole('log')).toContainText('Нужны шприцы')
   await recipient.selectOption('dispatcher')
-  await expect(send).toBeEnabled()
+  const handoff = chat.getByRole('button', { name: 'Передать сохранённую заявку диспетчеру' })
+  await expect(handoff.and(page.locator(':enabled'))).toHaveCount(0)
+  await page.clock.fastForward(61_000)
+  await expect(handoff).toBeEnabled()
   await expect(unavailableBadge).toHaveText('Агент недоступен')
   await expect(
     page.locator('nav button[data-inbox-kind="chat"] [data-phase="agent_unavailable"]').first(),
@@ -65,9 +66,10 @@ test('Диспетчер приостанавливает разбор, меня
   await button('Техническая').click()
   await agent.click()
   await expect(agent).toHaveAttribute('aria-checked', 'true')
-  await page.locator('button[data-number="' + number + '"]').click()
-  await expect(page.locator('[data-history-phase="route_confirmed"]')).toContainText(
+  await openTicket(page, number)
+  await expect(log.locator('[data-history-phase="route_confirmed"]')).toContainText(
     'Автодиспетчер',
   )
-  await expect(page.locator('[data-history-phase="delivered"]')).toBeVisible()
+  await expect(log.locator('[data-history-phase="delivered"]')).toBeVisible()
+  await expect(page.locator('.tk-scope')).toContainText('ИТ')
 })

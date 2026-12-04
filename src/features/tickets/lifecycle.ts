@@ -18,7 +18,7 @@ export function clarify(
     const ticket = ticketDetail(actorId, id)
     if (ticket.author !== actorId) throw new EngineError(403, 'Уточнить может автор обращения.')
     if (expectedVersion !== undefined && ticket.decisionVersion !== expectedVersion)
-      throw new EngineError(409, 'Вопрос изменился. Обновите карточку.')
+      throw new EngineError(409, 'Вопрос изменился. Обновите заявку.')
     if (ticket.status !== 'requested_info')
       throw new EngineError(409, 'Для этой заявки уточнение не запрошено.')
     const body = ticket.text + '\nУточнение: ' + more
@@ -50,7 +50,7 @@ export function advance(actorId: string, id: string, expectedStatus: string) {
     )
       return ticket
     if (ticket.status !== expectedStatus)
-      throw new EngineError(409, 'Обновите карточку перед переходом.')
+      throw new EngineError(409, 'Обновите заявку перед переходом.')
     const next = expectedStatus === 'delivered' ? 'in_progress' : 'done'
     dispatch.advanceService(id, next)
     remember(

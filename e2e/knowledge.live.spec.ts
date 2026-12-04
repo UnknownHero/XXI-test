@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openTicket, seedRegistered } from './registered-fixture'
 
 test('Pi использует Markdown шаблон шприцев, сохраняет промпт и предлагает новый материал после смены предмета', async ({
   page,
@@ -11,7 +12,8 @@ test('Pi использует Markdown шаблон шприцев, сохран
   const send = form.getByRole('button', { name: 'Отправить', exact: true })
   await page.goto('/')
   await page.getByRole('button', { name: /Анна.*МХЦ/ }).click()
-  await button('Начать диалог').click()
+  await page.getByRole('navigation').getByRole('button', { name: 'Новая заявка', exact: true }).click()
+  await expect(form.getByLabel('Кому', { exact: true })).toHaveValue('agent')
   await expect(form.getByLabel('Шаблон формы')).toHaveCount(0)
   await expect(mode).toHaveCount(0)
   await input.fill('Нужны шприцы')
@@ -71,12 +73,10 @@ test('Свободное описание сохраняет известные 
   page,
 }, info) => {
   test.setTimeout(240_000)
-  const button = (name: string) => page.getByRole('button', { name, exact: true })
   await page.goto('/')
   await page.getByRole('button', { name: /Анна.*МХЦ/ }).click()
-  await page.getByLabel('Что произошло?').fill('Нужны шприцы')
-  await button('Зарегистрировать заявку').click()
-  await button('Открыть карточку').click()
+  const { number } = await seedRegistered(page, { text: 'Нужны шприцы' })
+  await openTicket(page, number)
   const form = page.getByRole('form', { name: 'Сообщение автора' })
   const mode = form.getByRole('combobox', { name: 'Способ ответа' })
   const reply = form.getByRole('textbox', { name: 'Описание или дополнение' })
@@ -104,7 +104,7 @@ test('Свободное описание сохраняет известные 
   await mode.selectOption('text')
   await reply.fill('Исправляю дату поставки: 15 марта 2027 года.')
   await send.click()
-  await expect(page.locator('main [data-phase="service_wait"]').first()).toBeVisible({
+  await expect(page.locator('.tk-thread [data-phase="service_wait"]')).toBeVisible({
     timeout: 70_000,
   })
 })

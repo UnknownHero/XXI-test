@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openTicket, seedRegistered } from './registered-fixture'
 
 test('Автодиспетчер в зарегистрированной заявке сам задаёт вопрос автору, затем доставляет полную заявку в Эксплуатацию', async ({
   page,
@@ -7,16 +8,15 @@ test('Автодиспетчер в зарегистрированной зая�
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await page.goto('/')
   await page.getByRole('button', { name: /Анна.*МХЦ/ }).click()
-  await page.getByLabel('Что произошло?').fill('Нужны шприцы')
-  await button('Зарегистрировать заявку').click()
-  const number = await page.locator('.wb-receipt-code b').innerText()
-  await button('Открыть карточку').click()
+  const { number } = await seedRegistered(page, { text: 'Нужны шприцы' })
+  await openTicket(page, number)
   const log = page.getByRole('log', { name: 'Переписка по заявке' })
   await expect(log).toContainText('Нужны шприцы')
   const form = page.getByRole('form', { name: 'Сообщение автора' })
-  await expect(form).toBeVisible({ timeout: 110_000 })
+  await expect(page.locator('.tk-thread [data-phase="author_wait"]')).toBeVisible({ timeout: 110_000 })
+  await expect(form).toBeVisible()
   const composer = form.getByRole('textbox', { name: 'Описание или дополнение' })
-  await expect(page.locator('main [data-phase="author_wait"]').first()).toBeVisible()
+  await expect(form.getByLabel('Кому', { exact: true })).toHaveValue('agent')
   await expect(log).toContainText(/шприц/i)
   await info.attach('Pi задал вопрос прямо автору в зарегистрированной заявке', {
     body: await page.screenshot(),
@@ -28,16 +28,21 @@ test('Автодиспетчер в зарегистрированной зая�
   await composer.fill(answer)
   await form.getByRole('button', { name: 'Отправить', exact: true }).click()
   await expect(log).toContainText(answer)
-  await expect(page.locator('main [data-phase="service_wait"]').first()).toBeVisible({ timeout: 110_000 })
-  await expect(page.locator('[data-history-phase="route_confirmed"]')).toContainText('Эксплуатация')
-  await expect(page.locator('[data-history-phase="delivered"]')).toHaveCount(1)
+  await expect(page.locator('.tk-thread [data-phase="service_wait"]')).toBeVisible({ timeout: 110_000 })
+  await expect(page.locator('.tk-scope')).toContainText('Эксплуатация')
+  await expect(log.locator('[data-history-phase="route_confirmed"]')).toContainText('Эксплуатация')
+  await expect(log.locator('[data-history-phase="delivered"]')).toHaveCount(1)
   await expect(form).toHaveCount(0)
   await button('Сменить сотрудника').click()
   await button('Исполнитель').click()
   await page.getByRole('button', { name: /Илья/ }).click()
-  await page.locator('nav button[data-number="' + number + '"]').click()
+  await openTicket(page, number)
   await expect(log).toContainText(answer)
-  const service = page.getByRole('form', { name: `Ответ в диалоге ${number}` })
+  const service = page
+    .getByRole('form', { name: `Ответ в диалоге ${number}` })
+    .and(page.locator('.tk-thread ~ .reply-card'))
+  await expect(service).toBeVisible()
+  await expect(service.getByRole('combobox', { name: 'Кому', exact: true })).toHaveCount(0)
   await service.getByRole('combobox', { name: 'Действие' }).selectOption({ label: 'Принять в работу' })
   await expect(service.getByRole('button', { name: 'Принять в работу' })).toBeEnabled()
   await info.attach('Служба эксплуатации получила заполненную заявку автоматически', {

@@ -19,7 +19,7 @@ test('Подписка ChatGPT · реальный диалог Pi, уточне
   }
   await page.goto('/')
   await page.getByRole('button', { name: /Анна.*МХЦ/ }).click()
-  await button('Начать диалог').click()
+  await button('Новая заявка').click()
   const transcript = page.getByRole('log')
   const replies = transcript.getByText(/^ИИ-помощник[^→]*gpt-6-luna[^→]*→\s*Автор заявки/iu)
   const confirm = form.getByRole('button', { name: 'Зарегистрировать заявку', exact: true })
@@ -51,7 +51,7 @@ test('Подписка ChatGPT · реальный диалог Pi, уточне
   })
   const conversation = await transcript.innerText()
   await confirm.click()
-  await expect(page.getByRole('heading', { name: 'Карточка заявки' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^E\d+ (?!Новая заявка$).+/u)
   await expect(page.locator('[data-history-phase="recommendation_ready"]')).toContainText('ИТ', {
     timeout: 120_000,
   })

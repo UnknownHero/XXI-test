@@ -1,43 +1,120 @@
-/* Reading the thread and writing the next turn are distinct surfaces. */
-.thread-label {
-  margin: 0;
-  padding: 0.65rem 1.25rem;
+/* One conversation surface, from the first message through delivery. */
+.wb-stack.request-chat {
+  max-width: 62rem;
+  margin-inline: auto;
+  gap: 0;
+}
+.request-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  padding: 0.5rem 0 0.85rem;
   border-bottom: 1px solid var(--line);
-  font-size: 0.86rem;
-  font-weight: 650;
-  color: #44594e;
 }
-.wb-stack .reply-card {
+.request-chat .request-heading h1 {
+  margin: 0;
   min-width: 0;
-  display: grid;
-  gap: 0.9rem;
-  padding: 1.1rem 1.3rem;
-  background: white;
-  border: 1px solid #aebfb4;
-  border-inline-start: 4px solid #457258;
-  border-radius: 12px;
-  box-shadow: 0 2px 6px #203b2209;
+  flex: 1 1 15rem;
+  font-size: clamp(1.15rem, 2.2vw, 1.5rem);
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
-.reply-card header {
+.request-heading .wb-id-tag {
+  vertical-align: middle;
+}
+.request-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+  color: var(--soft);
+}
+.request-chat .tk-scope {
+  padding: 0.4rem 0;
+  flex-wrap: wrap;
+  border: 0;
+}
+.request-chat .tk-log {
+  min-height: clamp(12rem, 37vh, 23rem);
+  padding: 1.25rem 0.3rem;
+  background: transparent;
+}
+.request-chat .tk-turn,
+.request-preview {
+  margin: 0;
+  padding: 0.7rem 0;
+  background: transparent;
+  border: 0;
+  color: var(--soft);
+}
+.request-preview p {
+  margin: 0.2rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.request-chat .reply-card,
+.request-take {
   display: grid;
-  gap: 0.2rem;
+  min-width: 0;
+  gap: 0.7rem;
+  padding: 0.85rem 0 1rem;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.reply-card > header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.6rem;
 }
 .reply-card h3 {
   margin: 0;
-  color: #233d2f;
-  font-size: 1.04rem;
+  font-size: 0.94rem;
   font-weight: 650;
 }
-.reply-card .reply-from,
-.reply-card .reply-to {
+.reply-card .reply-from {
   margin: 0;
+  padding-inline-start: 0.6rem;
+  border-inline-start: 1px solid #aebfb4;
   color: #435c50;
   font-size: 0.85rem;
 }
+.reply-card .reply-recipient,
+.reply-template .wb-field {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.82rem;
+}
+.reply-recipient .wb-select,
+.reply-template .wb-select {
+  width: auto;
+  min-width: 0;
+}
+.reply-card > p,
+.reply-card small {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--soft);
+}
+.reply-card .reply-template {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
 .reply-card .reply-context {
   margin: 0;
-  border-inline-start: 2px solid #9bb9a6;
   padding-inline-start: 0.72rem;
+  border-inline-start: 2px solid #9bb9a6;
   font-size: 0.85rem;
   overflow-wrap: anywhere;
 }
@@ -47,32 +124,38 @@
   overflow-y: auto;
   white-space: pre-wrap;
 }
-.reply-card small {
-  line-height: 1.48;
-}
-.reply-card .reply-template {
+.chat-input-line {
   display: grid;
-  gap: 0.75rem;
-  background: #f5f8f6;
-  border-radius: 0.5rem;
-  padding: 0.75rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.6rem;
 }
-.reply-card > button[type='submit'] {
+.chat-input-line .wb-textarea {
+  min-height: 3rem;
+}
+.chat-input-line button[type='submit'] {
+  min-height: 2.75rem;
+}
+.reply-card button[type='submit'],
+.request-take button {
   justify-self: start;
 }
-.wb-message > p {
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
+.request-chat > details.wb-panel {
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
 }
-.wb-message small {
-  font-size: 0.76rem;
+.request-chat > details summary {
+  padding-inline: 0;
 }
 @media (max-width: 680px) {
-  .wb-stack .reply-card {
-    padding: 0.9rem;
+  .request-chat .tk-log {
+    min-height: 11rem;
   }
-  .thread-label {
-    padding-inline: 0.85rem;
+  .request-chat .wb-status {
+    white-space: normal;
   }
   .reply-card :is(button, select, textarea) {
     max-width: 100%;

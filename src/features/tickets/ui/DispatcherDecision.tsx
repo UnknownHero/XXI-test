@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { api, eventCode, useResource, type Actor, type Detail, type Route } from '@/ui/shared'
 import type { KnowledgeCard } from '@/domain/knowledge'
-import { templateDestination } from '@/engine/template-destination'
 
 type Action = Route | 'message' | 'agent' | 'take'
 type Publication = Pick<KnowledgeCard, 'id' | 'version' | 'title'>
@@ -37,17 +36,12 @@ export function DecisionForm({
     (!t.dispatcherClaimed ||
       (!discussionOnly && (!t.manual || t.status === 'requested_info' || t.status === 'queued')))
   const suggestedQuestion = t.suggestion === 'Уточнение' && t.suggestedResponder === 'applicant'
-  const [selection, setSelection] = useState<{ action: Action; version: number }>(() => ({
-    action: reviewing
-      ? (t.requestedService ??
-        (t.suggestion !== 'Уточнение' ? t.suggestion : null) ??
-        templateDestination(t.template) ??
-        (suggestedQuestion ? 'Уточнение' : 'message'))
-      : canMessage
-        ? 'message'
-        : 'take',
+  // Follow the current turn only until the dispatcher starts a draft or chooses an action.
+  const [choice, setSelection] = useState<{ action: Action; version: number } | null>(null)
+  const selection = choice ?? {
+    action: canDelegate ? 'agent' : canMessage ? 'message' : 'take',
     version: t.decisionVersion,
-  }))
+  }
   const selected = selection.action
   const available =
     selected === 'message'
@@ -87,7 +81,7 @@ export function DecisionForm({
     setFormat('text')
     setPicked(null)
     setEventId(eventCode())
-    setSelection({ action: 'message', version: t.decisionVersion })
+    setSelection(null)
   }
   const heading = `Ответ в диалоге ${t.number}`
   return (
@@ -98,10 +92,7 @@ export function DecisionForm({
       onSubmit={(e) => {
         e.preventDefault()
         if (blocked || !action) return
-        if (action === 'take')
-          return take(selection.version, () =>
-            setSelection({ action: 'message', version: t.decisionVersion }),
-          )
+        if (action === 'take') return take(selection.version, () => setSelection(null))
         if (action === 'agent') return delegate(text.trim(), eventId, selection.version, sent)
         if (action === 'message') return reply(text.trim(), eventId, sent)
         if (attaching) return form && askWithForm(form, selection.version, sent)
@@ -116,36 +107,38 @@ export function DecisionForm({
           От: <strong>{actor.name}</strong> · Диспетчер
         </p>
       </header>
-      <label className="wb-field">
-        Кому
-        <select
-          className="wb-select"
-          aria-label="Кому"
-          disabled={busy}
-          value={action}
-          onChange={(e) => {
-            if (text) setDraft(text)
-            setEventId(eventCode())
-            setSelection({ action: e.target.value as Action, version: t.decisionVersion })
-          }}
-        >
-          {!action && (
-            <option value="" disabled>
-              Выберите получателя заново
-            </option>
-          )}
-          {canMessage && <option value="message">Все участники</option>}
-          {canDelegate && <option value="agent">ИИ-помощник</option>}
-          {reviewing && (
-            <>
-              <option value="Уточнение">Автор заявки</option>
-              <option value="ИТ">ИТ</option>
-              <option value="Эксплуатация">Эксплуатация</option>
-            </>
-          )}
-          {canTake && <option value="take">Диспетчер (я)</option>}
-        </select>
-      </label>
+      {(!action || !message || canDelegate || reviewing || canTake) && (
+        <label className="wb-field reply-recipient">
+          Кому
+          <select
+            className="wb-select"
+            aria-label="Кому"
+            disabled={busy}
+            value={action}
+            onChange={(e) => {
+              if (text) setDraft(text)
+              setEventId(eventCode())
+              setSelection({ action: e.target.value as Action, version: t.decisionVersion })
+            }}
+          >
+            {!action && (
+              <option value="" disabled>
+                Выберите получателя заново
+              </option>
+            )}
+            {canDelegate && <option value="agent">ИИ-помощник</option>}
+            {canMessage && <option value="message">В чат заявки</option>}
+            {reviewing && (
+              <>
+                <option value="Уточнение">Автор заявки</option>
+                <option value="ИТ">ИТ</option>
+                <option value="Эксплуатация">Эксплуатация</option>
+              </>
+            )}
+            {canTake && <option value="take">Диспетчер (я)</option>}
+          </select>
+        </label>
+      )}
       <p>
         {!action
           ? 'Состояние заявки изменилось. Выберите получателя заново.'
@@ -159,7 +152,7 @@ export function DecisionForm({
                   ? 'Заявка будет ждать включения ИИ.'
                   : 'ИИ обработает заявку по настроенным правилам.')
               : message
-                ? 'Сообщение увидят все участники. Этап не изменится.'
+                ? 'Сообщение появится в чате без изменения статуса.'
                 : asking
                   ? 'Заявка будет ждать ответа автора.'
                   : `Заявка будет направлена в службу «${action}».`}
@@ -230,6 +223,7 @@ export function DecisionForm({
             required={required}
             value={text}
             onChange={(e) => {
+              setSelection(selection)
               setDraft(e.target.value)
               setEventId(eventCode())
             }}

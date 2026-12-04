@@ -76,7 +76,7 @@ export async function answerDeliveredSupplement(
       !ticket.template ||
       ticket.history.filter((h) => h.status === 'question_sent').length !== revision
     )
-      throw new EngineError(409, 'Уточнение изменилось. Обновите карточку.')
+      throw new EngineError(409, 'Уточнение изменилось. Обновите заявку.')
     return { ticket, previous: false as const, template: ticket.template as ChatTemplate }
   }
   const first = transaction(read)

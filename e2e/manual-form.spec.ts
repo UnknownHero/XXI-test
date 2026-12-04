@@ -40,7 +40,7 @@ async function publishForm(page: Page, title: string) {
   await card.getByRole('button', { name: 'Проверить и опубликовать' }).click()
   await expect(card).toContainText('Опубликован')
   const command = (await publish).postData()!
-  await button(page, 'Заявки').click()
+  await button(page, 'Все заявки').click()
   return { card, command }
 }
 
@@ -59,28 +59,36 @@ test('При паузе автора не направляют в каталог
     try {
       if (wasOn) await enabled.click()
       await expect(enabled).toHaveAttribute('aria-checked', 'false')
+      await page.clock.install()
       await page.goto('/')
       await page.getByRole('button', { name: /Анна.*МХЦ/ }).click()
-      const intake = page.locator('form').filter({ has: page.getByLabel('Что произошло?') })
-      await intake.getByLabel('Что произошло?').fill('Нужны шприцы')
-      await intake.getByRole('button', { name: 'Зарегистрировать заявку', exact: true }).click()
-      const number = (await page.locator('.wb-receipt-code b').innerText()).trim()
-      await button(page, 'Открыть карточку').click()
-      const form = page.getByRole('form', { name: 'Сообщение автора' })
+      const { openTicket, seedRegistered } = await import('./registered-fixture')
+      const { number } = await seedRegistered(page, { text: 'Нужны шприцы' })
+      await openTicket(page, number)
+      const thread = page.locator('.tk-thread')
+      await expect(page.locator('main header [data-phase]')).toHaveAttribute('data-phase', 'agent_unavailable')
+      const form = page.locator(`.tk-thread ~ form[data-composer-for="${number}"]`)
+      const send = form.getByRole('button', { name: 'Отправить', exact: true })
+      await expect(form.locator('button[type="submit"]:enabled')).toHaveCount(0)
+      await page.reload()
+      await openTicket(page, number)
+      await expect(form).toBeVisible()
+      await page.clock.fastForward(60_000)
+      await expect(form.getByRole('button', { name: 'Передать сохранённую заявку диспетчеру' })).toBeEnabled()
       await expect(form.getByLabel('Кому')).toHaveValue('dispatcher')
       await expect(form.getByLabel('Шаблон формы')).toHaveCount(0)
       await expect(form.getByLabel('Способ ответа')).toHaveCount(0)
       const note = 'Нужны 70 шприцев по 10 мл для перевязочной.'
       await form.getByLabel('Описание или дополнение').fill(note)
-      await form.getByRole('button', { name: 'Отправить', exact: true }).click()
-      const log = page.getByRole('log', { name: 'Переписка по заявке' })
+      await send.click()
+      const log = thread.getByRole('log', { name: 'Переписка по заявке' })
       await expect(log.locator('[data-history-phase="manual_review"]')).toBeVisible()
       await expect(
         page.getByRole('navigation').locator(`button[data-number="${number}"]`),
       ).toHaveCount(1)
       await expect(log.getByText('Нужны шприцы', { exact: true })).toBeVisible()
       await expect(log).toContainText(note)
-      await expect(page.locator('[data-history-phase="analysis_started"]')).toHaveCount(0)
+      await expect(page.locator('[data-audit-phase="analysis_started"]')).toHaveCount(0)
     } finally {
       if (wasOn && (await enabled.getAttribute('aria-checked')) === 'false') await enabled.click()
     }
@@ -98,7 +106,7 @@ for (const typed of [true, false]) {
     await page.goto('/')
     const anna = page.getByRole('button', { name: /Анна.*МХЦ/ })
     await anna.click()
-    await button(page, 'Начать диалог').click()
+    await button(page, 'Новая заявка').click()
     const author = page.getByRole('form', { name: 'Сообщение автора' })
     const text = author.getByLabel('Описание или дополнение')
     const mode = author.getByLabel('Способ ответа', { exact: true })
@@ -128,6 +136,8 @@ for (const typed of [true, false]) {
     const log = page.getByRole('log', { name: 'Переписка по заявке' })
     const pending = log.locator('[data-history-phase="question_sent"]')
     const audit = page.locator('main [data-audit-phase]')
+    await expect(dispatcher).toBeVisible()
+    await expect(audit.first()).toBeAttached()
     const before = await audit.count()
     const writes: string[] = []
     page.on('request', (r) => {
@@ -210,7 +220,9 @@ for (const typed of [true, false]) {
       'value',
       'form',
     )
-    await mode.selectOption('form')
+    await expect(mode).toHaveValue('form')
+    await expect(author.getByLabel('Кому', { exact: true })).toHaveValue('agent')
+    await author.getByLabel('Кому', { exact: true }).selectOption('dispatcher')
     await expect(author).toContainText(title)
     await expect(text).toHaveCount(0)
     const field = author.getByLabel(typed ? 'Кабинет' : 'Вид шприцев', { exact: true })

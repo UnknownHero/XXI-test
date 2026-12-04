@@ -1,4 +1,4 @@
-import type { InboxItem, Ticket } from './shared'
+import type { Chat, InboxItem, Ticket } from './shared'
 
 // History contains both instantaneous events and phases in which a ticket can remain.
 export const phaseNames: Record<string, string> = {
@@ -38,7 +38,7 @@ export const phaseNames: Record<string, string> = {
   requested_info: 'Запрошено уточнение',
   queued: 'Поставлена в очередь доставки',
 }
-export const unavailableHelp = 'Можно передать диспетчеру или дождаться автоматического повтора.'
+export const unavailableHelp = 'Разбор продолжится, когда помощник будет доступен.'
 export function agentUnavailable(paused?: boolean, error?: string | null) {
   if (paused) return true
   if (!error) return false
@@ -47,6 +47,12 @@ export function agentUnavailable(paused?: boolean, error?: string | null) {
     error.startsWith('Нет ответа от Pi.') ||
     /^Pi вернул HTTP (?:401|403|429|50[0234])\./u.test(error)
   )
+}
+export function chatPhase(chat: Chat): string {
+  if (chat.closed) return 'registered'
+  if (agentUnavailable(chat.agentPaused, chat.pending?.error)) return 'agent_unavailable'
+  if (chat.pending) return chat.pending.error ? 'chat_error' : 'chat_pending'
+  return 'draft'
 }
 export function inboxPhase(item: InboxItem): string {
   if (
@@ -75,39 +81,22 @@ export function phaseOf(t: Ticket): string {
       return t.status
   }
 }
-export function nextActor(t: Ticket): string {
-  switch (t.status) {
-    case 'requested_info':
-      return 'Автор заявки'
-    case 'review':
-      return 'Диспетчер'
-    case 'registered':
-      return phaseOf(t) === 'agent_unavailable' ? 'Автор заявки или диспетчер' : 'Помощник'
-    case 'queued':
-      return ['delivery_conflict', 'delivery_blocked'].includes(phaseOf(t)) ? 'Диспетчер' : 'Сервис доставки'
-    case 'delivered':
-    case 'in_progress':
-      return t.route ? 'Служба «' + t.route + '»' : 'Назначенная служба'
-    default:
-      return 'Обработка завершена'
-  }
-}
 export function nextStep(t: Ticket): string {
   if (phaseOf(t) === 'agent_unavailable') return 'Заявка сохранена. ' + unavailableHelp
   const service = t.route ? 'Служба «' + t.route + '»' : 'Назначенная служба'
   switch (phaseOf(t)) {
     case 'manual_review':
-      return 'Диспетчер выбирает, кому передать следующий шаг: ИИ-помощнику для разбора, автору для уточнения или отделу для исполнения.'
+      return 'Диспетчер разбирает заявку.'
     case 'registered':
     case 'analysis_wait':
-      return 'Помощник разберёт обращение и определит, кому передать следующий шаг.'
+      return 'Заявка сохранена и ждёт разбора помощником.'
     case 'analysis_started':
-      return 'Помощник анализирует описание. Результат появится в этой карточке.'
+      return 'Помощник читает заявку.'
     case 'analysis_retry':
       return 'Заявка сохранена. Сервис разбора автоматически повторит запрос.'
     case 'author_replied':
     case 'reanalysis_wait':
-      return 'Помощник повторно разберёт заявку с новыми сведениями и подготовит рекомендацию.'
+      return 'Помощник разбирает ответ автора.'
     case 'recommendation_ready':
     case 'dispatcher_route_wait':
       return 'Диспетчер проверит рекомендацию и подтвердит либо изменит маршрут.'
@@ -115,7 +104,7 @@ export function nextStep(t: Ticket): string {
       return 'Диспетчер проверит предложенный вопрос, при необходимости отредактирует его и отправит автору.'
     case 'question_sent':
     case 'author_wait':
-      return 'Автор заявки из клиники «' + t.clinic + '» может ответить на вопрос в переписке.'
+      return 'Ждём ответа автора.'
     case 'route_confirmed':
     case 'delivery_wait':
       return 'Сервис доставки передаст заявку в очередь назначенной службы.'
@@ -127,7 +116,11 @@ export function nextStep(t: Ticket): string {
       return 'В очереди уже есть задача с этим номером и другим содержимым. Диспетчер сверяет обе записи со службой и возобновляет доставку.'
     case 'delivery_retry_requested':
     case 'delivery_retry':
-      return 'Заявка зарегистрирована. ' + service + ' пока не подтвердила получение. Система повторит доставку автоматически.'
+      return (
+        'Заявка зарегистрирована. ' +
+        service +
+        ' пока не подтвердила получение. Система повторит доставку автоматически.'
+      )
     case 'delivered':
     case 'service_wait':
       return service + ' получила задачу. Исполнитель должен принять её в работу.'

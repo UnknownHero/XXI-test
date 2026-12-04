@@ -9,9 +9,6 @@ export const chatTurns = {
       .get(id, event)
     return row ? String(row.text) : null
   },
-  rename(id: string, title: string) {
-    writeConnection().prepare('UPDATE chats SET title=? WHERE id=?').run(title, id)
-  },
   draft(id: string) {
     const draft = getDb().prepare('SELECT draft FROM chats WHERE id=?').get(id)?.draft
     return typeof draft === 'string' ? draft : null
@@ -45,8 +42,10 @@ export const chatTurns = {
     ).run(id, template ? JSON.stringify(template) : null)
     return true
   },
-  saveDraft(id: string, title: string, text: string | null) {
-    writeConnection().prepare('UPDATE chats SET title=?,draft=? WHERE id=?').run(title, text, id)
+  saveDraft(id: string, title: string | null, text: string | null) {
+    writeConnection()
+      .prepare('UPDATE chats SET title=coalesce(?,title),draft=? WHERE id=?')
+      .run(title, text, id)
   },
   nextDue(now: number) {
     const row = getDb()

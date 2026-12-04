@@ -15,11 +15,19 @@ const execute = createServerFn({ method: 'POST' })
     const { handle } = await import('./handler.server')
     const { employeeMessage } = await import('./command-input')
     try {
-      return { ok: true as const, value: await handle(data) }
+      const value = await handle(data)
+      return { ok: true as const, value, serverTime: Date.now() }
     } catch (error) {
       return { ok: false as const, error: employeeMessage(error) }
     }
   })
+
+// Saved messages use the server's clock, not the employee's device settings.
+// Advance the most recent estimate with elapsed time, even between polls.
+let serverOffset: number | undefined
+export function serverNow() {
+  return serverOffset === undefined ? Date.now() : serverOffset + performance.now()
+}
 
 type NoFieldOperation = {
   [K in Operation]: Fields<K> extends Record<string, never> ? K : never
@@ -32,5 +40,9 @@ export function api<K extends Operation>(
 export async function api(op: Operation, fields?: object) {
   const result = await execute({ data: { ...fields, op } })
   if (!result.ok) throw new Error(result.error)
+  if (typeof window !== 'undefined') {
+    // A delayed or out-of-order response must not move a running countdown backwards.
+    serverOffset = Math.max(serverOffset ?? -Infinity, result.serverTime - performance.now())
+  }
   return result.value
 }

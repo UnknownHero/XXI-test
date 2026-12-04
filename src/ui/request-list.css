@@ -1,0 +1,110 @@
+.wb-unified-nav button.wb-new-request {
+  justify-content: center;
+  background: #226144;
+  color: #fff;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+.wb-unified-nav button.wb-new-request:hover {
+  background: #194d35;
+  color: white;
+}
+.wb-recent-requests {
+  border-left: 1px solid var(--line);
+  margin: 0 0 9px 14px;
+  padding-left: 7px;
+}
+.wb-recent-requests .wb-all-shortcut {
+  width: 100%;
+  padding: 4px 10px;
+  font-size: 19px;
+}
+.wb-request-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.wb-request-state small {
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+/* Keep the clinic beside its status even in the narrower recent list. */
+.wb-feed-item .wb-request-state {
+  max-width: 100%;
+  flex-wrap: nowrap;
+}
+.wb-feed-item .wb-request-state > * {
+  min-width: 0;
+}
+.wb-request-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px;
+}
+.wb-request-filters label {
+  flex: 1 1 210px;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.wb-request-filters input,
+.wb-request-filters select {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 9px;
+  width: 100%;
+  min-width: 0;
+  color: inherit;
+}
+.wb-request-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  border-top: 1px solid var(--line);
+  padding: 14px 16px;
+  text-align: left;
+}
+.wb-request-row strong {
+  overflow-wrap: anywhere;
+}
+.wb-request-row:hover,
+.wb-request-row:focus-visible {
+  background: #f0f6ee;
+}
+.wb-request-pages {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+.wb-request-pages button {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.wb-request-pages button:disabled {
+  opacity: 0.5;
+}
+@media (max-width: 900px) {
+  .wb-request-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 5px 10px;
+  }
+  .wb-request-row .wb-request-state {
+    grid-column: 2;
+  }
+}
+@media (max-width: 680px) {
+  .wb-sidebar:not(.is-open) {
+    visibility: hidden;
+  }
+}

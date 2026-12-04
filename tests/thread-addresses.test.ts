@@ -70,6 +70,7 @@ test('Старый ответ без адресата не наследует а
   const html = thread(id)
   assert.match(
     html,
-    /data-history-phase="author_replied"[^]*?<strong>Автор заявки · Анна[^<]* → Адресат не указан<\/strong>/u,
+    /data-history-phase="author_replied"[^]*?<strong>Автор заявки · Анна · Вы<\/strong>/u,
   )
+  assert.doesNotMatch(html, /Адресат не указан/u)
 })

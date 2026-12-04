@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { subjectTitle } from './domain/chat-title.ts'
 import { requireText, EngineError } from './engine/errors.ts'
 import { registerChatTicket } from './features/intake/requests.ts'
 import { transaction } from './infrastructure/sqlite/connection.ts'
@@ -52,9 +53,6 @@ export async function say(
 
     if (!previous) {
       append(id, 'user', clean, messageId, undefined, undefined, 'agent')
-      if (!chat.messages.some((message) => message.role === 'user')) {
-        chatTurns.rename(id, clean.slice(0, 72))
-      }
     }
     const now = Date.now()
     const flags = settings()
@@ -224,7 +222,11 @@ export async function say(
       append(id, 'assistant', result.reply.trim(), null, source, result.model, 'applicant')
       chatTurns.saveDraft(
         id,
-        result.title.trim().replace(/\s+/gu, ' ').slice(0, 72),
+        claim.messages.some((m) => m.role === 'user' && subjectTitle(m.text))
+          ? (subjectTitle(result.title) ??
+              subjectTitle(result.template?.title) ??
+              subjectTitle(result.draft))
+          : null,
         result.draft?.trim() ?? null,
       )
     }

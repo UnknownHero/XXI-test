@@ -6,7 +6,7 @@ const roles = {
   agent: 'ИИ-помощник',
   dispatcher: 'Диспетчер',
   applicant: 'Автор заявки',
-  thread: 'Участники заявки',
+  thread: 'Чат заявки',
   system: 'Система',
   ИТ: 'ИТ',
   Эксплуатация: 'Эксплуатация',
@@ -22,13 +22,13 @@ export function address(
   recipient?: MessageRecipient | null,
   authorName?: string,
 ) {
-  return (
+  // Older messages do not always carry an address. Show only what was recorded.
+  return recipient && recipient !== 'thread' ? (
     <>
-      {sender} →{' '}
-      {recipient
-        ? participant(recipient, recipient === 'applicant' ? authorName : undefined)
-        : 'Адресат не указан'}
+      {sender} → {participant(recipient, recipient === 'applicant' ? authorName : undefined)}
     </>
+  ) : (
+    sender
   )
 }
 

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { listTickets } from '../../infrastructure/sqlite/tickets.ts'
-import { listInbox } from '../../infrastructure/sqlite/inbox.ts'
+import { workspaceInbox } from '../inbox.ts'
 import { report } from '../../infrastructure/sqlite/report.ts'
 import { reserveEventId, submitTicketForm } from '../../features/intake/requests.ts'
 import { delegateToAgent } from '../../features/dispatch/delegate-to-agent.ts'
@@ -17,29 +17,23 @@ import {
   answerInput,
   storableText,
 } from '../../domain/request-contract.ts'
-import { piReady, visibleAvailability } from '../agent-availability.ts'
+import { visibleAvailability } from '../agent-availability.ts'
 import { byId, dispatcherCommand, employeeCommand, identifier, noFields } from '../command-input.ts'
 
 const text = z.string().max(4000)
 const version = z.int().nonnegative()
 const serviceStep = z.enum(['delivered', 'in_progress'])
 
-async function inbox(actorId: string, cursor?: string) {
-  const feed = listInbox(actorId, cursor, 20)
-  const awaitingAgent = (item: (typeof feed.items)[number]) =>
-    item.kind === 'chat' || item.status === 'registered'
-  if (!feed.items.some((i) => awaitingAgent(i) && !i.agentPaused) || (await piReady())) return feed
-  return {
-    ...feed,
-    items: feed.items.map((i) => (awaitingAgent(i) ? { ...i, agentPaused: true } : i)),
-  }
-}
-
 export const requestCommands = {
   reserveEventId: employeeCommand(noFields, (actor) => reserveEventId(actor.id)),
   submit: employeeCommand(eventInput, (actor, event) => submitTicketForm(actor.id, event)),
-  inbox: employeeCommand(z.strictObject({ cursor: identifier.optional() }), (actor, p) =>
-    inbox(actor.id, p.cursor),
+  inbox: employeeCommand(
+    z.strictObject({
+      cursor: identifier.optional(),
+      query: z.string().max(200).optional(),
+      status: z.string().max(60).optional(),
+    }),
+    workspaceInbox,
   ),
   list: employeeCommand(noFields, (actor) => listTickets(actor.id)),
   detail: employeeCommand(byId, async (actor, p) =>

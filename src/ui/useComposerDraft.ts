@@ -9,9 +9,14 @@ type FormDraft = {
   edits: Record<string, string>
 }
 
-export function useComposerDraft(turn: string, options: ManualFormOptions | null) {
+export function useComposerDraft(
+  turn: string,
+  options: ManualFormOptions | null,
+  preferForm: boolean,
+) {
   const [text, setText] = useState('')
-  const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  // null means untouched, not an explicit choice of prose. A choice belongs to a turn.
+  const [choice, setChoice] = useState<{ turn: string; key: string | null } | null>(null)
   const [forms, setForms] = useState<Record<string, FormDraft>>({})
   const generation = useRef(0)
   const assigned = options?.form
@@ -26,7 +31,19 @@ export function useComposerDraft(turn: string, options: ManualFormOptions | null
         fieldSpecsFor(assigned),
       ])
     : null
-  const picked = key && selectedKey === key ? forms[key] : undefined
+  const initial =
+    assigned && options
+      ? {
+          card: assigned,
+          initial: options.initialAnswers,
+          errors: options.initialErrors,
+          edits: {},
+        }
+      : undefined
+  const hasEdits = Object.values(forms).some((f) => Object.keys(f.edits).length > 0)
+  const autoForm = preferForm && choice?.turn !== turn && !choice?.key && !text && !hasEdits
+  const selectedKey = choice?.key ?? (autoForm ? key : null)
+  const picked = key && selectedKey === key ? (forms[key] ?? initial) : undefined
   const card = picked?.card
   // Loading, replacing or withdrawing the offer must not activate a hidden text draft.
   const needsModeChoice = selectedKey !== null && !picked
@@ -47,26 +64,14 @@ export function useComposerDraft(turn: string, options: ManualFormOptions | null
   const inactiveDraft =
     !!(card && text.trim()) ||
     Object.entries(forms).some(([k, f]) => (!card || k !== key) && Object.keys(f.edits).length > 0)
-  const hasDraft = !empty || inactiveDraft
+  const hasDraft = Boolean(choice?.key || text.trim() || hasEdits)
 
   function select(mode: 'text' | 'form') {
     generation.current++
-    if (mode === 'text') return setSelectedKey(null)
-    if (!key || !assigned || !options) return
-    setForms((old) =>
-      old[key]
-        ? old
-        : {
-            ...old,
-            [key]: {
-              card: assigned,
-              initial: options.initialAnswers,
-              errors: options.initialErrors,
-              edits: {},
-            },
-          },
-    )
-    setSelectedKey(key)
+    if (mode === 'text') return setChoice({ turn, key: null })
+    if (!key || !initial) return
+    setForms((old) => (old[key] ? old : { ...old, [key]: initial }))
+    setChoice({ turn, key })
   }
   function clearIfCurrent(sentGeneration: number) {
     if (generation.current !== sentGeneration) return false
@@ -77,8 +82,8 @@ export function useComposerDraft(turn: string, options: ManualFormOptions | null
         delete next[key]
         return next
       })
-      setSelectedKey(null)
     } else setText('')
+    setChoice(null)
     return true
   }
   return {
@@ -87,6 +92,7 @@ export function useComposerDraft(turn: string, options: ManualFormOptions | null
     text,
     body,
     retired,
+    editedForms: Object.entries(forms).filter(([, form]) => Object.keys(form.edits).length),
     hasDraft,
     inactiveDraft,
     needsModeChoice,
@@ -107,15 +113,16 @@ export function useComposerDraft(turn: string, options: ManualFormOptions | null
     write(value: string) {
       generation.current++
       // A late options refresh must not switch away from newly typed text.
-      setSelectedKey(null)
+      setChoice({ turn, key: null })
       setText(value)
     },
     change(field: string, value: string) {
       if (!key || !picked) return
       generation.current++
+      setChoice({ turn, key })
       setForms((old) => ({
         ...old,
-        [key]: { ...picked, edits: { ...old[key].edits, [field]: value } },
+        [key]: { ...picked, edits: { ...old[key]?.edits, [field]: value } },
       }))
     },
     clearIfCurrent,

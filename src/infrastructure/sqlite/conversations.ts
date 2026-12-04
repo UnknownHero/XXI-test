@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { emptyChatTitle, subjectTitle } from '../../domain/chat-title.ts'
 import { EngineError } from '../../engine/errors.ts'
 import { requireActor } from '../../features/access/accounts.ts'
 import { transcript } from './tickets.ts'
@@ -31,6 +32,11 @@ export function append(
       'INSERT INTO chat_messages(chat_id, role, text, event_key, recipient) VALUES (?, ?, ?, ?, ?)',
     )
     .run(id, role, text, eventKey, recipient)
+  if (role === 'user') {
+    const title = subjectTitle(text)
+    if (title)
+      db.prepare('UPDATE chats SET title=? WHERE id=? AND title=?').run(title, id, emptyChatTitle)
+  }
   if (role === 'assistant') {
     db.prepare('INSERT INTO chat_message_sources(seq,source,model) VALUES (?,?,?)').run(
       row.lastInsertRowid,
@@ -118,13 +124,13 @@ export function newChat(actorId: string): Chat {
       id,
       actor.id,
       actor.clinic,
-      'Новая заявка',
+      emptyChatTitle,
     )
     db.prepare('INSERT INTO inbox_entries(seq,chat_id) VALUES (?,?)').run(nextInboxSequence(db), id)
     append(
       id,
       'assistant',
-      `Помогу оформить заявку для клиники «${actor.clinic}». Что случилось и где именно? Опишите своими словами, без данных пациентов.`,
+      'Помогу оформить заявку. Что случилось и где именно? Опишите своими словами, без данных пациентов.',
       null,
       'system',
       undefined,

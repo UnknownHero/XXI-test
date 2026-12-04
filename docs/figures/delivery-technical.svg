@@ -90,7 +90,7 @@
   </g>
   <g id="analyze" transform="translate(52 558)"><rect class="box" width="426" height="118" rx="9"/>
     <text class="label" x="16" y="23">ОБРАБОТЧИК (worker) · БЕРЁТ НА ВРЕМЯ</text><text class="action" x="16" y="50">Текст и контекст → Pi /route</text>
-    <text class="body" x="16" y="70">Проверить маршрут, адресата и ответ.</text><text class="body" x="16" y="90">В карточке: совет — ИТ, route = null.</text><text class="body" x="16" y="110">В демо вместо Pi — имитатор.</text>
+    <text class="body" x="16" y="70">Проверить маршрут, адресата и ответ.</text><text class="body" x="16" y="90">В заявке: совет — ИТ, route = null.</text><text class="body" x="16" y="110">В демо вместо Pi — имитатор.</text>
   </g>
   <g id="analysis-failure" transform="translate(556 558)"><rect class="wait" width="352" height="118" rx="9"/>
     <text class="label warm" x="15" y="23">РАЗБОР НЕ ЗАКОНЧЕН</text><text class="action" x="15" y="50">Pi молчит или worker упал</text>

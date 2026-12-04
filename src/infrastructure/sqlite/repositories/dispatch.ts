@@ -14,8 +14,11 @@ export const dispatch: DispatchRepository = {
       .prepare(
         `SELECT t.originalText, CASE WHEN json_extract(t.fieldState,'$.assignedQuestion') IS NOT NULL
           THEN k.template ELSE coalesce(t.fieldState,k.template) END AS template,
-      (SELECT CASE WHEN h.status='question_sent' THEN h.text END FROM ticket_history h
-        WHERE h.ticketId=t.id AND h.status IN ('question_sent','agent_delegated') ORDER BY h.sequence DESC LIMIT 1) AS question,
+      (SELECT CASE WHEN p.status='question_sent' THEN p.text END FROM ticket_history p
+        WHERE p.ticketId=t.id AND p.status IN ('question_sent','author_replied','agent_delegated')
+          AND p.sequence < (SELECT max(a.sequence) FROM ticket_history a
+            WHERE a.ticketId=t.id AND a.status='author_replied')
+        ORDER BY p.sequence DESC LIMIT 1) AS question,
       (SELECT h.text FROM ticket_history h WHERE h.ticketId=t.id AND h.status='author_replied'
         AND h.text IS NOT NULL ORDER BY h.sequence DESC LIMIT 1) AS answer,
       (SELECT CASE WHEN h.status='agent_delegated' THEN h.text END FROM ticket_history h
@@ -76,7 +79,7 @@ export const dispatch: DispatchRepository = {
         throw new EngineError(404, 'Заявка недоступна в этом кабинете.')
       throw new EngineError(
         409,
-        'Заявка уже обработана, изменилась или ещё не готова. Обновите карточку.',
+        'Заявка уже обработана, изменилась или ещё не готова. Обновите заявку.',
       )
     }
     db.prepare(

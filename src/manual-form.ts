@@ -66,7 +66,7 @@ function targetState(
     throw new EngineError(400, 'Не указано обращение.')
   if (target.kind === 'chat') {
     const chat = getChat(actorId, target.id)
-    if (chat.closed) throw conflict('Диалог уже передан. Откройте карточку заявки.')
+    if (chat.closed) throw conflict('Диалог уже передан. Откройте заявку.')
     const messages = chat.messages.filter((m) => m.role === 'user')
     if (beforeMessage !== undefined) {
       const last = messages.at(-1)

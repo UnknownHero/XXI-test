@@ -55,12 +55,6 @@ export function ServiceReply({
         </p>
       </header>
       <label className="wb-field">
-        Кому
-        <select className="wb-select" aria-label="Кому" disabled>
-          <option value="message">Все участники</option>
-        </select>
-      </label>
-      <label className="wb-field">
         Действие
         <select
           className="wb-select"
@@ -87,7 +81,7 @@ export function ServiceReply({
           ? 'Состояние заявки изменилось. Выберите действие заново.'
           : move
             ? `Этап заявки изменится: ${next.toLowerCase()}.`
-            : 'Сообщение увидят все участники. Этап не изменится.'}
+            : 'Сообщение появится в чате без изменения статуса.'}
       </p>
       <label className="wb-field">
         {move ? 'Комментарий к выполнению' : 'Сообщение службы'}

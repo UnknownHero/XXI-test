@@ -1,21 +1,19 @@
 import { expect, test } from '@playwright/test'
+import { openTicket, seedRegistered } from './registered-fixture'
 
-test('Новый заказ ножниц из формы получает собственный шаблон, уточняется и доставляется один раз', async ({ browser, baseURL }, info) => {
+test('Новый заказ ножниц получает собственный шаблон, уточняется и доставляется один раз', async ({ browser, baseURL }, info) => {
   const author = await browser.newContext({ baseURL })
   const dispatcher = await browser.newContext({ baseURL })
   try {
     const page = await author.newPage()
     const control = await dispatcher.newPage()
-    const button = (name: string) => page.getByRole('button', { name, exact: true })
     await control.goto('/')
     await control.getByRole('button', { name: 'Диспетчер', exact: true }).click()
     await control.getByRole('button', { name: /Елена/ }).click()
     await page.goto('/')
     await page.getByRole('button', { name: /Анна.*МХЦ/ }).click()
-    await page.getByLabel('Что произошло?').fill('Нужны новые ножницы')
-    await button('Зарегистрировать заявку').click()
-    const number = (await page.locator('.wb-receipt-code b').innerText()).trim()
-    await button('Открыть карточку').click()
+    const { number } = await seedRegistered(page, { text: 'Нужны новые ножницы' })
+    await openTicket(page, number)
 
     const thread = page.getByRole('log', { name: 'Переписка по заявке' })
     const questions = thread.locator('[data-history-phase="question_sent"]')
@@ -37,6 +35,7 @@ test('Новый заказ ножниц из формы получает соб
     await expect(card).toContainText('Предложение помощника')
 
     const form = page.getByRole('form', { name: 'Сообщение автора' })
+    await expect(form.getByLabel('Кому', { exact: true })).toHaveValue('agent')
     await expect(form.getByLabel('Шаблон формы')).toHaveCount(0)
     const mode = form.getByLabel('Способ ответа', { exact: true })
     await mode.selectOption('text')

@@ -32,6 +32,6 @@
   <g id="repair"><rect x="20" y="433" width="520" height="100" rx="10" fill="#e7f4ef" stroke="#9ac8b9"/>
     <text class="label" x="34" y="463">Илья из эксплуатации получает задачу</text>
     <text class="body" x="34" y="492">Илья берёт задачу, чинит кран и закрывает её.</text>
-    <text class="body" x="34" y="519">Ирина видит в карточке «Завершена».</text>
+    <text class="body" x="34" y="519">Ирина видит в заявке «Завершена».</text>
   </g>
 </svg>

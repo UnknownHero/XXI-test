@@ -1,11 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Building2, MessagesSquare } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Alert,
-  PanelTitle,
   Spinner,
-  Status,
   api,
   eventCode,
   time,
@@ -16,7 +13,8 @@ import {
   type Detail,
   type Route,
 } from '@/ui/shared'
-import { nextActor, nextStep, phaseOf } from '@/ui/workflow'
+import { nextStep, phaseOf } from '@/ui/workflow'
+import { RequestHeading } from '@/ui/RequestChat'
 import { TicketDiagnostics } from '@/ui/Technical'
 import { TicketAuthorComposer } from '@/ui/ManualForm'
 import { ServiceReply } from '@/ui/ServiceReply'
@@ -24,27 +22,15 @@ import { DecisionForm } from './DispatcherDecision'
 import { TicketThread, Audit } from './TicketTimeline'
 import '@/ui/ticket-thread.css'
 
-function guidance(t: Detail, actor: Actor): string {
-  if (phaseOf(t) === 'agent_unavailable') {
-    if (actor.role === 'dispatcher')
-      return 'Можно взять обращение в работу вручную или дождаться автоматического повтора.'
-    if (t.author !== actor.id)
-      return 'Заявка сохранена. Автор может передать её диспетчеру. Сервис повторит разбор после восстановления.'
-  }
-  return nextStep(t)
-}
-
 export function TicketDetail({
   actor,
   agent,
   id,
-  back,
   changed,
 }: {
   actor: Actor
   agent?: AgentInfo
   id: string
-  back: () => void
   changed: () => void
 }) {
   const detail = useResource<Detail | null>(id, () => api('detail', { id }), null)
@@ -104,41 +90,28 @@ export function TicketDetail({
     })
   }
   return (
-    <div className="wb-stack">
-      <button type="button" className="wb-back" onClick={back}>
-        <ArrowLeft size={15} />
-        Назад
-      </button>
+    <div className="wb-stack request-chat">
       {detail.error && <Alert>{detail.error}</Alert>}
       {!t ? (
         detail.loading && <Spinner />
       ) : (
         <>
-          <section className="wb-panel tk-thread">
-            <PanelTitle icon={MessagesSquare} extra={<Status value={phaseOf(t)} />}>
-              <span className="wb-id-tag">{t.number}</span> {t.title}
-            </PanelTitle>
-            <div className="tk-scope">
-              <Building2 size={14} />
-              {t.clinic}
-              {t.requestedService && <span>Запрошен отдел: {t.requestedService}</span>}
-              {t.route && <span>Назначен отдел: {t.route}</span>}
-            </div>
-            <h3 className="thread-label">Переписка</h3>
+          <section className="tk-thread">
+            <RequestHeading
+              number={t.number}
+              title={t.title}
+              phase={phaseOf(t)}
+              clinic={actor.role !== 'admin' ? t.clinic : undefined}
+            />
+            {(t.requestedService || t.route) && (
+              <div className="tk-scope">
+                {t.requestedService && <span>Запрошен отдел: {t.requestedService}</span>}
+                {t.route && <span>Назначен отдел: {t.route}</span>}
+              </div>
+            )}
             <TicketThread t={t} actor={actor} />
             <div className="tk-turn" data-current-phase={phaseOf(t)} aria-live="polite">
-              <strong>
-                {t.status === 'done'
-                  ? 'Итог'
-                  : supplement
-                    ? 'Кто отвечает · Автор заявки'
-                    : 'Кто отвечает · ' + nextActor(t)}
-              </strong>
-              <p>
-                {supplement
-                  ? 'Служба уже получила заявку. Ответ автора дополнит эту же карточку.'
-                  : guidance(t, actor)}
-              </p>
+              <p>{supplement ? 'Заявка уже в отделе. Ждём ответа автора.' : nextStep(t)}</p>
               {t.lastError &&
                 (t.status === 'registered' ||
                   (t.status === 'queued' && actor.role === 'dispatcher')) && (

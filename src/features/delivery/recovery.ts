@@ -10,7 +10,7 @@ export function retryAfterReconciliation(actorId: string, id: string, attempt: n
     throw new EngineError(400, 'Не указан номер сверенной попытки.')
   return transaction(() => {
     if (!work.resumeReconciled(id, attempt))
-      throw new EngineError(409, 'Обновите карточку. Состояние доставки уже изменилось.')
+      throw new EngineError(409, 'Обновите заявку. Состояние доставки уже изменилось.')
     remember(
       id,
       'delivery_retry_requested',

@@ -43,7 +43,7 @@ export type Chat = {
   draft: string | null
   draftVersion: string | null
   pending: Pending | null
-  messages: Message[]
+  messages: ChatMessage[]
   template: ChatTemplate | null
 }
 

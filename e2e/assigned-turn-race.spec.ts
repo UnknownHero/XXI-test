@@ -24,7 +24,7 @@ for (const formDraft of [false, true]) {
     try {
       await page.goto('/')
       await page.getByRole('button', { name: /Анна.*МХЦ/ }).click()
-      await button(page, 'Начать диалог').click()
+      await button(page, 'Новая заявка').click()
       const number = (await page.locator('.wb-thread .wb-id-tag').innerText()).trim()
       const author = page.getByRole('form', exact('Сообщение автора'))
       const to = author.getByRole('combobox', exact('Кому'))
@@ -56,7 +56,8 @@ for (const formDraft of [false, true]) {
       await issue.click()
       await expect(author).toContainText(a)
       await to.selectOption('dispatcher')
-      await expect(mode).toHaveValue('text')
+      await expect(mode).toHaveValue('form')
+      await mode.selectOption('text')
       const stale = 'Описание для первого вопроса',
         fresh = 'Для второго вопроса: в кабинет 12.'
       await text.fill(stale)

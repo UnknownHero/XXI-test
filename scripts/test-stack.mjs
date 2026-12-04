@@ -1,5 +1,5 @@
-import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync, linkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:net'
@@ -33,6 +33,14 @@ const env = {
   MODEL_DELAY_MS: '100',
   RETRY_BASE_MS: '400',
 }
+// Give Playwright only clinic-scoped API keys, never access to the stack's SQLite file.
+const keys = Object.fromEntries(['admin_mhc', 'admin_child'].map(actor => {
+  const result = execFileSync(process.execPath, ['--import', 'tsx', 'scripts/api-key.ts', 'create', actor], { env, encoding: 'utf8' })
+  return [actor, JSON.parse(result).apiKey]
+}))
+const keyFile = join(tmpdir(), `clinic-browser-keys-${env.PORT}.json`)
+writeFileSync(join(dir, 'keys.json'), JSON.stringify(keys), { mode: 0o600 })
+linkSync(join(dir, 'keys.json'), keyFile) // publish atomically; do not overwrite another stack's keys
 const children = []
 let stopping = false
 async function stop(code) {
@@ -47,6 +55,7 @@ async function stop(code) {
   const timer = setTimeout(() => children.forEach((child) => child.kill('SIGKILL')), 3000)
   await Promise.all(exits)
   clearTimeout(timer)
+  rmSync(keyFile, { force: true })
   rmSync(dir, { recursive: true, force: true })
   process.exit(code)
 }

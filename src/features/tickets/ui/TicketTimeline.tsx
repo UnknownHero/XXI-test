@@ -1,8 +1,8 @@
-import { useEffect, useRef, type ReactNode } from 'react'
 import { ChevronDown, Clock3 } from 'lucide-react'
 import { agentName, time, type Actor, type AgentInfo, type Detail } from '@/ui/shared'
 import { phaseNames } from '@/ui/workflow'
-import { address, ChatAddress, participant } from '@/ui/MessageAddress'
+import { address, participant } from '@/ui/MessageAddress'
+import { Bubble, ChatBubbles, ChatLog, Stamp } from '@/ui/RequestChat'
 import { useParticipantName } from '@/ui/Participants'
 import type { MessageRecipient } from '@/domain/conversation'
 
@@ -30,44 +30,6 @@ function isChatEvent(h: HistoryEvent) {
   )
 }
 
-function Stamp({ at }: { at?: string | null }) {
-  return at ? (
-    <time dateTime={at} title={time(at) + ' МСК'}>
-      {time(at)} МСК
-    </time>
-  ) : null
-}
-function Bubble({
-  who,
-  own,
-  at,
-  children,
-  phase,
-  notice,
-}: {
-  who: ReactNode
-  own?: boolean
-  at?: string | null
-  children: ReactNode
-  phase?: string
-  notice?: boolean
-}) {
-  return (
-    <div
-      className={notice ? 'tk-event' : 'tk-row ' + (own ? 'tk-mine' : '')}
-      data-history-phase={phase}
-    >
-      {notice && <span className="tk-dot" aria-hidden="true" />}
-      <div className={notice ? undefined : 'tk-balloon'}>
-        <header>
-          <strong>{who}</strong>
-          <Stamp at={at} />
-        </header>
-        <p>{children}</p>
-      </div>
-    </div>
-  )
-}
 const questionNote =
   /^(.*?) (?:направил(?:\(а\))? вопрос автору [^:]*: |запросил\(а\) уточнение\. )([\s\S]*)$/u
 const answerNote =
@@ -170,8 +132,6 @@ function LifecycleNotice({ h, number }: { h: HistoryEvent; number: string }) {
 export function TicketThread({ t, actor }: { t: Detail; actor: Actor }) {
   const ownerName = useParticipantName(t.author)
   const authorName = ownerName || (actor.id === t.author ? actor.name : undefined)
-  const box = useRef<HTMLDivElement>(null)
-  const follow = useRef(true)
   const transcript = t.chatMessages || []
   const receipt = transcript.at(-1)
   // Registration and handoff have their own durable events below the confirmed text.
@@ -185,32 +145,9 @@ export function TicketThread({ t, actor }: { t: Detail; actor: Actor }) {
   const registeredText = t.originalText || t.text
   const showRegisteredText = !messages.some((m) => m.role === 'user' && m.text === registeredText)
   const visible = t.history.filter(isChatEvent)
-  useEffect(() => {
-    if (box.current && follow.current) box.current.scrollTop = box.current.scrollHeight
-  }, [messages.length, showRegisteredText, visible.length])
   return (
-    <div
-      className="tk-log"
-      ref={box}
-      role="log"
-      tabIndex={0}
-      aria-label="Переписка по заявке"
-      onScroll={(e) => {
-        const el = e.currentTarget
-        follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
-      }}
-    >
-      {messages.map((m, i) => (
-        <Bubble
-          key={'m' + i}
-          who={<ChatAddress message={m} authorName={authorName} own={actor.id === t.author} />}
-          own={m.role === 'user' && actor.id === t.author}
-          at={m.at}
-          notice={m.source === 'system'}
-        >
-          {m.text}
-        </Bubble>
-      ))}
+    <ChatLog count={messages.length + Number(showRegisteredText) + visible.length}>
+      <ChatBubbles messages={messages} authorName={authorName} mine={actor.id === t.author} />
       {showRegisteredText && (
         <Bubble
           notice={!!t.chatId}
@@ -241,7 +178,7 @@ export function TicketThread({ t, actor }: { t: Detail; actor: Actor }) {
             {t.currentQuestion}
           </Bubble>
         )}
-    </div>
+    </ChatLog>
   )
 }
 

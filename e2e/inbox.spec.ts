@@ -13,6 +13,8 @@ import { claim, execute } from '../src/engine/jobs'
 import { takeOverTicket } from '../src/manual.ts'
 import { advance, createTicket, decide, report, reserveEventId, retryAfterReconciliation, retryDelivery, ticketDetail } from '../src/engine/api'
 import { listInbox } from '../src/engine/inbox'
+import { workspaceInbox } from '../src/server/inbox'
+import { requireActor } from '../src/features/access/accounts'
 import { getDb } from '../src/engine/db'
 import { setSettings } from '../src/engine/telemetry'
 import { newChat, getChat, say, confirmChat } from '../src/chat'
@@ -36,6 +38,94 @@ test.afterEach(() => {
   if (previousMode === undefined) delete process.env.AGENT_MODE
   else process.env.AGENT_MODE = previousMode
   rmSync(dir, { recursive: true, force: true })
+})
+
+test('Поиск и статус охватывают все доступные страницы, а не только последние заявки', async () => {
+  const admin = requireActor(actor)
+  const expected = Array.from({length: 21}, (_, i) =>
+    createTicket(actor, `old-${i}`, 'МХЦ', `ПрИнТеР 50%_${i}`).number).reverse()
+  createTicket('admin_child', 'hidden', 'Детская', 'Принтер 50%_')
+  const draft = newChat(actor)
+  for (let i = 0; i < 105; i++) createTicket(actor, `new-${i}`, 'МХЦ', 'Принтер 5000')
+  const first = await workspaceInbox(admin, {query: 'принтер 50%_'})
+  expect(first.items.map(row => row.number)).toEqual(expected.slice(0, 20))
+  expect(first.nextCursor).toBeTruthy()
+  const rest = await workspaceInbox(admin, {query: 'принтер 50%_', cursor: first.nextCursor!})
+  expect(rest.items.map(row => row.number)).toEqual(expected.slice(20))
+  expect(rest.nextCursor).toBeNull()
+  expect((await workspaceInbox(admin, {status: 'draft'})).items.map(row => row.number)).toEqual([draft.number])
+  expect((await workspaceInbox(admin, {query: 'Принтер', status: 'draft'})).items).toEqual([])
+})
+
+test('Меню открывает диалог одним нажатием и не создаёт заявки при перезагрузке', async ({page}) => {
+  await page.goto('/')
+  await page.getByRole('button', {name: /Анна/}).click()
+  const main = page.getByRole('main')
+  const recent = page.getByRole('group', {name: 'Последние заявки'}).locator('[data-number]')
+  await expect(main.getByRole('heading', {name: 'Все заявки'})).toBeVisible()
+  await expect(main.getByRole('searchbox')).toBeVisible()
+  let latest = ''
+  for (let i = 0; i < 21; i++) {
+    await page.getByRole('button', {name: 'Новая заявка', exact: true}).click()
+    await expect(recent.first()).toHaveAttribute('aria-current', 'true')
+    await expect(recent.first()).not.toHaveAttribute('data-number', latest)
+    latest = (await recent.first().getAttribute('data-number'))!
+  }
+  await expect(recent).toHaveCount(5)
+  await page.getByRole('button', {name: 'Показать все заявки'}).click()
+  const search = main.getByRole('searchbox')
+  const filter = main.getByRole('combobox')
+  await filter.selectOption('draft')
+  await search.fill('нет такой заявки')
+  await expect(main.getByText('Заявки не найдены')).toBeVisible()
+  await search.fill('E')
+  await main.getByRole('button', {name: 'Следующая'}).click()
+  const older = main.locator('[data-number]').first()
+  await expect(older).toBeVisible()
+  const olderNumber = await older.getAttribute('data-number')
+  for (const name of ['Все заявки', 'Показать все заявки']) {
+    await older.click()
+    await expect(search).toHaveCount(0)
+    await page.getByRole('button', {name, exact: true}).click()
+    await expect(search).toHaveValue('E')
+    await expect(filter).toHaveValue('draft')
+    await expect(main.getByRole('button', {name: 'Предыдущая'})).toBeEnabled()
+    await expect(older).toHaveAttribute('data-number', olderNumber!)
+  }
+  await search.fill('нет такой заявки')
+  await expect(main.getByText('Заявки не найдены')).toBeVisible()
+  await expect(recent).toHaveCount(5)
+  await page.reload()
+  await expect(main.getByRole('heading', {name: 'Все заявки'})).toBeVisible()
+  await expect(recent.first()).toHaveAttribute('data-number', latest)
+  await expect(main.locator(`[data-number="${latest}"]`)).not.toContainText('МХЦ')
+  await page.setViewportSize({width: 390, height: 844})
+  const menu = page.getByRole('button', {name: 'Открыть меню'})
+  const close = page.getByRole('button', {name: 'Закрыть', exact: true})
+  await expect(page.getByRole('navigation', {name: 'Разделы'})).toHaveCount(0)
+  await menu.focus()
+  await page.keyboard.press('Enter')
+  await expect(close).toBeFocused()
+  await page.locator('main input[type=search]').evaluate(input => (input as HTMLInputElement).focus())
+  await expect(close).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', {name: 'Новая заявка', exact: true})).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeFocused()
+  await menu.click()
+  await recent.first().click()
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+  await expect(menu).toBeFocused()
+  await expect(main.getByRole('searchbox')).toHaveCount(0)
+  await menu.click()
+  await page.setViewportSize({width: 1360, height: 900})
+  await page.getByRole('button', {name: 'Все заявки', exact: true}).click()
+  await search.fill('первый сотрудник')
+  await filter.selectOption('draft')
+  await page.getByRole('button', {name: 'Сменить сотрудника'}).click()
+  await page.getByRole('button', {name: /Ирина/}).click()
+  await expect(search).toHaveValue('')
+  await expect(filter).toHaveValue('')
 })
 
 test('Один номер от начала чата до закрытия, независимые ключи событий, стабильные страницы', async () => {

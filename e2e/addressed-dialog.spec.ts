@@ -21,7 +21,10 @@ test('E06: диспетчер передаёт ручную заявку пом�
   const draft = 'Нужны 3 шприца стандартных'
   const description = author.getByLabel('Описание или дополнение')
   await description.fill(draft)
-  for (const recipient of ['ИТ', 'Эксплуатация', 'agent', 'dispatcher']) {
+  await expect(author.getByLabel('Кому', { exact: true }).locator('option')).toHaveText([
+    'ИИ-помощник', 'Диспетчер',
+  ])
+  for (const recipient of ['agent', 'dispatcher']) {
     await author.getByLabel('Кому', { exact: true }).selectOption(recipient)
     await expect(author.getByRole('button', { name: 'Отправить', exact: true })).toBeVisible()
     await expect(description).toHaveValue(draft)

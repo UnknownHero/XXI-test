@@ -17,6 +17,11 @@ export const statuses = [
 ] as const
 export type Status = (typeof statuses)[number]
 
+/** A service joins the ticket thread at assignment, not at recommendation or delivery ACK. */
+export function connectedDepartment(ticket: { status: Status; route: Service | null }) {
+  return ['queued', 'delivered', 'in_progress'].includes(ticket.status) ? ticket.route : null
+}
+
 export const phases = [
   'registered',
   'analysis_wait',
@@ -32,6 +37,7 @@ export const phases = [
   'question_sent',
   'author_wait',
   'author_replied',
+  'author_message',
   'reanalysis_wait',
   'route_confirmed',
   'delivery_wait',

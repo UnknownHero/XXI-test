@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import type { ManualFormOptions } from '../domain/forms'
 import { serverNow } from '../server/actions'
-import { services, type Service } from '../domain/ticket'
+import { connectedDepartment, type Service } from '../domain/ticket'
+import { participant } from './MessageAddress'
 import { TypedFields } from './TypedFields'
 import { useComposerDraft } from './useComposerDraft'
 import {
@@ -37,9 +38,10 @@ type ChatProps = {
 }
 
 // A change of question/phase should invalidate a command, not erase unsent text.
-function ticketMode(t: Detail) {
+function ticketMode(t: Detail, department: Service | null) {
   if (t.status === 'requested_info') return 'question'
   if (t.currentQuestion && ['delivered', 'in_progress'].includes(t.status)) return 'supplement'
+  if (department) return 'department'
   if (
     !t.manual &&
     t.status === 'registered' &&
@@ -52,6 +54,17 @@ function ticketMode(t: Detail) {
   )
     return 'handoff'
   return 'readOnly'
+}
+
+function recipientsFor(
+  mode: ReturnType<typeof ticketMode> | 'chat',
+  department: Service | null,
+  queuedHandoff: boolean,
+): Recipient[] {
+  if (mode === 'chat' || mode === 'question') return ['agent', 'dispatcher']
+  if (mode === 'supplement') return department ? ['thread', department] : ['thread']
+  if (department) return queuedHandoff ? [department, 'dispatcher'] : [department]
+  return mode === 'readOnly' ? [] : ['dispatcher']
 }
 
 export function TicketAuthorComposer(props: TicketProps) {
@@ -80,10 +93,11 @@ function AuthorComposer(props: ChatProps | TicketProps) {
   const ticket = 'ticket' in props ? props.ticket : undefined
   const id = (chat ?? ticket)!.id
   const kind = chat ? 'chat' : 'ticket'
-  const mode = ticket ? ticketMode(ticket) : 'chat'
+  const department = ticket ? connectedDepartment(ticket) : null
+  const mode = ticket ? ticketMode(ticket, department) : 'chat'
   const supplement = mode === 'supplement'
   const questionId = ticket?.questionRevision ?? 0
-  const turn = mode === 'question' || supplement ? `${mode}:${questionId}` : mode
+  const turn = [mode, mode === 'question' || supplement ? questionId : '', department].join(':')
   const baseRevision = chat
     ? `chat:${id}`
     : mode === 'question'
@@ -92,7 +106,7 @@ function AuthorComposer(props: ChatProps | TicketProps) {
         ? `supplement:${questionId}`
         : 'registered:0'
   // Pausing/resuming an agent is not a new turn: a started intake form stays editable.
-  const full = !chat?.ticketId && !['handoff', 'readOnly'].includes(mode)
+  const offersForms = !chat?.ticketId && ['chat', 'question', 'supplement', 'intake'].includes(mode)
   const options = useResource<ManualFormOptions | null>(
     JSON.stringify([
       kind,
@@ -102,9 +116,9 @@ function AuthorComposer(props: ChatProps | TicketProps) {
       (chat ?? ticket)?.template,
       chat?.messages.length,
     ]),
-    () => (full ? api('manualFormOptions', { kind, id }) : Promise.resolve(null)),
+    () => (offersForms ? api('manualFormOptions', { kind, id }) : Promise.resolve(null)),
     null,
-    full ? 3500 : 0,
+    offersForms ? 3500 : 0,
   )
   // Detail and options poll independently. Never authorize a draft for question A
   // using question B's revision, even when both questions have the same wording.
@@ -115,16 +129,6 @@ function AuthorComposer(props: ChatProps | TicketProps) {
     mode === 'question' && questionId > 0 && ticket?.template?.assignedQuestion === questionId
   const draft = useComposerDraft(turn, data, assignedForm)
   const [target, setTarget] = useState<{ to: Recipient; turn: string } | null>(null)
-  const allowAgent = !!chat || mode === 'question'
-  const defaultTo: Recipient = supplement ? 'thread' : allowAgent ? 'agent' : 'dispatcher'
-  // Untouched new turns can pick a sensible default. A dirty draft never silently
-  // changes recipient: if its turn expired, explicitly choose where to reuse it.
-  const to = target?.turn === turn ? target.to : draft.hasDraft && target ? '' : defaultTo
-  const mark = () => {
-    if (to && target?.turn !== turn) setTarget({ to, turn })
-  }
-  const agent = to === 'agent'
-  const department = to === 'ИТ' || to === 'Эксплуатация' ? to : null
   const lastMessage = chat?.messages.findLast((m) => m.role === 'user')
   const saved = !!lastMessage
   const lastSend = ticket?.history.findLast(
@@ -133,12 +137,27 @@ function AuthorComposer(props: ChatProps | TicketProps) {
   const handoffReady = useHandoffReady(
     ticket ? (lastSend?.at ?? ticket.createdAt) : lastMessage?.at,
   )
+  const recipients = recipientsFor(
+    mode,
+    department,
+    ticket?.status === 'queued' && !ticket.manual && !ticket.attempts && handoffReady,
+  )
+  // A dirty draft never silently changes recipient, even if an assignment is withdrawn.
+  const selected = target?.turn === turn ? target.to : draft.hasDraft && target ? '' : recipients[0]
+  const to = selected && recipients.includes(selected) ? selected : ''
+  const mark = () => {
+    if (to && target?.turn !== turn) setTarget({ to, turn })
+  }
+  const agent = to === 'agent'
+  const toDepartment = !!department && to === department
+  const departmentHandoff = mode === 'department' && to === 'dispatcher'
   const retry = agent && !!chat?.pending
   const confirm = agent && !retry && !!chat?.draftVersion && !!chat.draft && draft.empty
   const bareHandoff =
     mode === 'handoff' ||
+    departmentHandoff ||
     (mode === 'intake' && phaseOf(ticket!) !== 'agent_unavailable' && !draft.hasDraft)
-  const readOnly = !full || bareHandoff
+  const readOnly = !!chat?.ticketId || mode === 'readOnly' || bareHandoff
   const showFields = !readOnly || draft.hasDraft
   const limit = chat || mode === 'intake' ? 4000 : 2000
   const manual = useOperation()
@@ -150,6 +169,11 @@ function AuthorComposer(props: ChatProps | TicketProps) {
     acknowledge: () => void
   } | null>(null)
   const receipt = useRef<{ signature: string; requestId: string } | null>(null)
+  function requestId(payload: object) {
+    const signature = JSON.stringify(payload)
+    if (receipt.current?.signature !== signature) receipt.current = { signature, requestId: uid() }
+    return receipt.current.requestId
+  }
 
   useEffect(() => {
     if (
@@ -178,14 +202,13 @@ function AuthorComposer(props: ChatProps | TicketProps) {
   const handOnly = bareHandoff || (mode === 'intake' && !draft.hasDraft)
   const savedChatHandoff = !agent && saved && draft.empty
   const hasContent = Boolean(draft.body || (savedChatHandoff && handoffReady))
-  const canWrite = !!to && (!agent || allowAgent) && (!supplement || to === 'thread')
   const enabled =
     !busy &&
     (handOnly
       ? handoffReady
       : inSync &&
         !draft.needsModeChoice &&
-        canWrite &&
+        !!to &&
         !(agent && helper.busy) &&
         (confirm ||
           (retry
@@ -194,9 +217,9 @@ function AuthorComposer(props: ChatProps | TicketProps) {
               (!draft.card || !options.error) &&
               draft.body.length <= limit &&
               hasContent &&
-              (agent || supplement || !!revision))))
+              (agent || supplement || toDepartment || !!revision))))
   const label =
-    handOnly || (savedChatHandoff && !department)
+    handOnly || savedChatHandoff
       ? 'Передать сохранённую заявку диспетчеру'
       : retry
         ? 'Повторить запрос'
@@ -236,7 +259,15 @@ function AuthorComposer(props: ChatProps | TicketProps) {
           props.refresh()
         }
       })
-    } else if ((agent || supplement) && 'ticket' in props) {
+    } else if (toDepartment) {
+      void manual.run(async () => {
+        const payload = { id, recipient: department, text: draft.body }
+        const next = await api('messageDepartment', { ...payload, eventId: requestId(payload) })
+        receipt.current = null
+        clear()
+        props.onDone(next)
+      })
+    } else if ((agent || to === 'thread') && 'ticket' in props) {
       props.onAnswer(draft.body, clear)
     } else if (revision) {
       void manual.run(async () => {
@@ -246,16 +277,12 @@ function AuthorComposer(props: ChatProps | TicketProps) {
           templateVersion: draft.card?.version ?? null,
           answers: draft.card ? { ...draft.values, ...draft.checked!.answers } : {},
           text: draft.card ? '' : draft.body,
-          ...(chat ? { requestedService: department } : {}),
           ...(chat && attempt?.body === draft.body ? { previousMessageId: attempt.key } : {}),
         }
-        const signature = JSON.stringify(payload)
-        if (receipt.current?.signature !== signature)
-          receipt.current = { signature, requestId: uid() }
         const next = await api('manualFormSubmit', {
           kind,
           id,
-          payload: { ...payload, requestId: receipt.current.requestId },
+          payload: { ...payload, requestId: requestId(payload) },
         })
         clear()
         props.onDone(next)
@@ -316,67 +343,57 @@ function AuthorComposer(props: ChatProps | TicketProps) {
           </p>
         </header>
       )}
-      {ticket?.currentQuestion && (mode === 'question' || supplement) && (
+      {ticket?.currentQuestion && (mode === 'question' || (supplement && !toDepartment)) && (
         <blockquote className="reply-context">
           <strong>Ответ на вопрос</strong>
           <p>{ticket.currentQuestion}</p>
         </blockquote>
       )}
+      {(!readOnly || departmentHandoff) && (
+        <label className="wb-field reply-recipient">
+          Кому
+          <select
+            className="wb-select"
+            aria-label="Кому"
+            value={to}
+            disabled={busy}
+            onChange={(e) => setTarget({ to: e.target.value as Recipient, turn })}
+          >
+            {!to && (
+              <option value="" disabled>
+                Выберите адресата нового шага
+              </option>
+            )}
+            {recipients.map((r) => (
+              <option key={r} value={r}>
+                {r === 'thread' ? 'В чат заявки' : participant(r)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {departmentHandoff && (
+        <small>Диспетчеру будет передана сохранённая заявка без дополнения.</small>
+      )}
       {showFields && (
         <>
-          {(!supplement || !to) && !readOnly && (
-            <label className="wb-field reply-recipient">
-              Кому
-              <select
-                className="wb-select"
-                aria-label="Кому"
-                value={to}
-                disabled={busy}
-                onChange={(e) => setTarget({ to: e.target.value as Recipient, turn })}
-              >
-                {!to && (
-                  <option value="" disabled>
-                    Выберите адресата нового шага
-                  </option>
-                )}
-                {(allowAgent || agent) && (
-                  <option value="agent" disabled={!allowAgent}>
-                    ИИ-помощник
-                  </option>
-                )}
-                {supplement ? (
-                  <option value="thread">В чат заявки</option>
-                ) : (
-                  <option value="dispatcher">Диспетчер</option>
-                )}
-                {chat &&
-                  services.map((s) => (
-                    <option key={s} value={s}>
-                      {s} — через диспетчера
-                    </option>
-                  ))}
-              </select>
-            </label>
-          )}
           {readOnly && (
             <small role="status">
               Этап изменился. Введённые ниже сведения не отправлены; их можно скопировать.
             </small>
           )}
-          {(!to || (agent && !allowAgent)) && !readOnly && (
+          {!to && !readOnly && (
             <small role="status">
               Этап изменился. Проверьте текст и выберите доступного адресата.
             </small>
           )}
-          {department && (
-            <small>
-              Запрошенный отдел: {department}. Переписку получит диспетчер и подтвердит назначение.
-            </small>
+          {toDepartment && (
+            <small>Сообщение для отдела «{department}» останется в общей переписке заявки.</small>
           )}
           {agent && (chat ?? ticket)?.agentPaused && (
             <small>Помощник на паузе. Сообщение сохранится до возобновления работы.</small>
           )}
-          {supplement && (
+          {to === 'thread' && (
             <small>Дополнение к вопросу в этой заявке. Повторной доставки не будет.</small>
           )}
           {draft.retired.map(([key, old]) => (

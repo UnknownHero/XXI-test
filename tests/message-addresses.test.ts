@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import { answerDeliveredSupplement, beginDeliveredSupplement } from '../src/delivered-supplement.ts'
 import type { HistoryItem } from '../src/domain/ticket-card.ts'
-import { createTicket, decide, ticketDetail } from '../src/engine/api.ts'
+import { createTicket, decide, requireActor, ticketDetail } from '../src/engine/api.ts'
 import { getDb } from '../src/engine/db.ts'
 import { setSettings } from '../src/engine/telemetry.ts'
 import { applyRecommendation } from '../src/features/dispatch/apply-recommendation.ts'
@@ -14,7 +14,8 @@ import {
   recordKnowledgeActivity,
 } from '../src/infrastructure/sqlite/knowledge-activity.ts'
 import { submitManualForm } from '../src/manual-form.ts'
-import { dispatcherReply } from '../src/manual.ts'
+import { dispatcherReply, takeOverTicket } from '../src/manual.ts'
+import { operations } from '../src/server/handler.server.ts'
 import { serviceReply } from '../src/service-reply.ts'
 
 const previous = process.env.DB_PATH
@@ -116,6 +117,49 @@ test('manual answers, decisions and thread notes retain their actual author and 
   assert.throws(() => ticketDetail('facilities', id), { status: 404 })
   const receipt = getRequestReceipt(author, number)
   for (const field of ['senderId', 'recipient', 'history']) assert.ok(!(field in receipt))
+})
+
+test('the author can message only the currently assigned department, without changing its task', () => {
+  const { id } = register()
+  const note = { id, recipient: 'ИТ', text: 'Кабинет 302', eventId: 'room' }
+  const post = (overrides = {}, actor = author) =>
+    operations.messageDepartment.invoke({ ...note, ...overrides }, () => requireActor(actor))
+  const outbox = () => getDb().prepare('SELECT * FROM delivery_outbox WHERE ticket_id=?').all(id)
+
+  assert.throws(() => post(), { status: 409 })
+  takeOverTicket('dispatcher', id)
+  // Neither a recommendation nor a preference from a previous release grants access.
+  getDb().prepare("UPDATE tickets SET suggestion='ИТ', requestedService='ИТ' WHERE id=?").run(id)
+  assert.throws(() => post(), { status: 409 })
+  const assigned = decide('dispatcher', id, 'ИТ')
+  const task = outbox()
+  assert.equal(task.length, 1)
+  for (const actor of ['admin_child', 'dispatcher', 'it']) assert.throws(() => post({}, actor))
+  assert.throws(() => post({ recipient: 'Эксплуатация' }), { status: 409 })
+  assert.throws(() => post({ text: '  ' }), { status: 400 })
+  const sent = post()
+  assert.deepEqual(
+    [sent.status, sent.phase, sent.route, sent.decisionVersion],
+    [assigned.status, assigned.phase, assigned.route, assigned.decisionVersion],
+  )
+  assert.deepEqual(outbox(), task)
+  assert.deepEqual(addresses(ticketDetail('it', id).history, 'author_message'), [
+    ['applicant', author, 'ИТ', note.text],
+  ])
+  assert.deepEqual(post(), sent)
+  assert.throws(() => post({ text: 'Другой кабинет' }), { status: 409 })
+
+  const withdrawn = takeOverTicket('dispatcher', id)
+  assert.equal(withdrawn.route, null)
+  assert.deepEqual(post(), withdrawn) // exact receipt replay only
+  assert.throws(() => post({ eventId: 'late' }), { status: 409 })
+  decide('dispatcher', id, 'Эксплуатация')
+  assert.throws(() => post({ eventId: 'late' }), { status: 409 })
+  assert.throws(() => post({ recipient: 'Эксплуатация' }), { status: 409 })
+  const reassigned = post({ recipient: 'Эксплуатация', eventId: 'new' })
+  assert.equal(reassigned.history.at(-1)?.recipient, 'Эксплуатация')
+  getDb().prepare("UPDATE tickets SET status='done' WHERE id=?").run(id)
+  assert.throws(() => post({ recipient: 'Эксплуатация', eventId: 'closed' }), { status: 409 })
 })
 
 test('addressed assistant replies preserve their model/source; tool activity stays separate', () => {

@@ -19,11 +19,7 @@ test('Диалог резервирует номер, появляется в м
   const issue = 'В кабинете опять проблема.'
   await expect(recipient).toHaveValue('agent')
   const send = form.getByRole('button', { name: 'Отправить', exact: true })
-  for (const department of ['ИТ', 'Эксплуатация']) {
-    await recipient.selectOption(department)
-    await expect(send).toBeVisible()
-  }
-  await recipient.selectOption('agent')
+  await expect(recipient.locator('option')).toHaveText(['ИИ-помощник', 'Диспетчер'])
   await composer.fill(issue)
   await send.click()
   await expect(page.getByRole('log')).toContainText('Что именно произошло?')
@@ -52,8 +48,9 @@ test('Диалог резервирует номер, появляется в м
   await expect(transcript).toContainText(more)
   await expect(heading).toContainText(number!)
   await expect(heading).not.toContainText('Новая заявка')
-  await expect(page.getByRole('form', { name: 'Сообщение автора' })).toHaveCount(0)
-  await expect(page.locator(`.tk-thread ~ .reply-card[data-composer-for="${number}"]`)).toHaveCount(0)
+  await expect(transcript.locator('[data-history-phase=route_confirmed]')).toContainText('ИТ')
+  const ticketComposer = page.locator(`.tk-thread ~ .reply-card[data-composer-for="${number}"]`)
+  await expect(ticketComposer.getByLabel('Кому', { exact: true })).toHaveValue('ИТ')
   await expect(send).toHaveCount(0)
   await page.getByText('Техническая диагностика', { exact: true }).click()
   await expect(page.locator('.tc-diag-body')).toBeVisible()

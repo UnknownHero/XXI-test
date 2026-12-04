@@ -30,7 +30,6 @@ test('handoff reconciles an uncertain say by its opaque key in either commit ord
         templateId: null,
         templateVersion: null,
         answers: {},
-        requestedService: 'ИТ',
         text,
         previousMessageId,
       },

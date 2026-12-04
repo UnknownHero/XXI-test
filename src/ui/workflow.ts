@@ -20,6 +20,7 @@ export const phaseNames: Record<string, string> = {
   question_sent: 'Вопрос отправлен автору',
   author_wait: 'Ждёт ответа автора',
   author_replied: 'Автор ответил',
+  author_message: 'Сообщение автора',
   reanalysis_wait: 'Ждёт повторного разбора',
   route_confirmed: 'Маршрут подтверждён',
   delivery_wait: 'Ждёт доставки',

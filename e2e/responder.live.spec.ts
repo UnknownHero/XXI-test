@@ -32,7 +32,7 @@ test('Автодиспетчер в зарегистрированной зая�
   await expect(page.locator('.tk-scope')).toContainText('Эксплуатация')
   await expect(log.locator('[data-history-phase="route_confirmed"]')).toContainText('Эксплуатация')
   await expect(log.locator('[data-history-phase="delivered"]')).toHaveCount(1)
-  await expect(form).toHaveCount(0)
+  await expect(form.getByLabel('Кому', { exact: true }).locator('option')).toHaveText(['Эксплуатация'])
   await button('Сменить сотрудника').click()
   await button('Исполнитель').click()
   await page.getByRole('button', { name: /Илья/ }).click()

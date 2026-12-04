@@ -201,7 +201,7 @@ export async function submitManualForm(actorId: string, target: FormTarget, valu
         p.templateVersion,
         p.answers,
         p.text,
-        // Keep the deployed receipt hash unchanged when there is no preference.
+        // Older clients could request a department. Preserve exact receipt replays only.
         ...(p.requestedService == null ? [] : [p.requestedService]),
         ...(p.previousMessageId === undefined ? [] : [{ previousMessageId: p.previousMessageId }]),
       ]),
@@ -209,7 +209,7 @@ export async function submitManualForm(actorId: string, target: FormTarget, valu
     .digest('hex')
   // Exact receipts remain replayable without the catalogue, including older payloads.
   let recovered: Awaited<ReturnType<typeof resolveLegacy>> | null = null
-  if (target.kind === 'ticket' && p.templateId !== null && !p.text) {
+  if (target.kind === 'ticket' && p.requestedService == null && p.templateId !== null && !p.text) {
     const preflight = readSnapshot(() => {
       const prior = receipt(actorId, p.requestId, hash)
       return { prior, question: prior ? null : targetState(actorId, target).question }
@@ -221,11 +221,11 @@ export async function submitManualForm(actorId: string, target: FormTarget, valu
     requireAuthorRole(actorId)
     const duplicate = receipt(actorId, p.requestId, hash)
     if (duplicate) return duplicate
-    if (target.kind !== 'chat' && p.requestedService != null)
-      throw new EngineError(400, 'Запросить отдел можно при передаче диалога.')
     if (p.templateId !== null && p.text)
       throw new EngineError(400, 'Отправьте либо текст, либо заполненную форму.')
     let state = offeredState(targetState(actorId, target), recovered)
+    if (p.requestedService != null)
+      throw new EngineError(400, 'При передаче диспетчеру выбрать отдел нельзя.')
     const reconcile =
       target.kind === 'chat' && state.revision !== p.revision && p.previousMessageId !== undefined
     // Reconstruct only the pre-say transcript, using the *current* schema.
@@ -314,7 +314,7 @@ export async function submitManualForm(actorId: string, target: FormTarget, valu
       if (!body && p.previousMessageId !== undefined)
         throw new EngineError(400, 'Для сверки сообщения нужен текст формы.')
       if (previous === null && body) forms.appendMessage(target.id, body, p.previousMessageId)
-      ticket = takeOverChat(actorId, target.id, p.requestedService)
+      ticket = takeOverChat(actorId, target.id)
     } else if (state.revision.startsWith('requested_info:')) {
       forms.stopAnalysis(target.id)
       ticket = clarify(actorId, target.id, body)

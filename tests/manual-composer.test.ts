@@ -23,11 +23,14 @@ test('manual composer hands off a saved transcript once; only dispatch selects t
     templateVersion: null,
     answers: {},
     text: '   ',
-    requestedService: 'ИТ',
   }
   const submit = (body: object, actor = author) =>
     operations.manualFormSubmit.invoke({ ...target, payload: body }, () => requireActor(actor))
   await assert.rejects(submit(payload), /длину описания/)
+  for (const requestedService of ['ИТ', 'Эксплуатация'])
+    await assert.rejects(submit({ ...payload, text: 'Затопило кабинет', requestedService }), {
+      status: 400,
+    })
   assert.equal(getDb().prepare('SELECT count(*) n FROM tickets').get()?.n, 0)
   append(chat.id, 'user', 'Затопило кабинет')
   assert.throws(() => submit({ ...payload, requestedService: 'Уточнение' }))
@@ -36,19 +39,20 @@ test('manual composer hands off a saved transcript once; only dispatch selects t
   const first = await submit(payload)
   assert.deepEqual(
     [first.number, first.phase, first.requestedService, first.route, first.suggestion],
-    [chat.number, 'manual_review', 'ИТ', null, null],
+    [chat.number, 'manual_review', null, null, null],
   )
   assert.deepEqual(
     first.chatMessages.filter((m) => m.role === 'user').map((m) => m.text),
     ['Затопило кабинет'],
   )
-  assert.equal(first.history.filter((h) => h.note.includes('Запрошен отдел: ИТ')).length, 1)
+  assert.ok(first.history.every((h) => !h.note.includes('Запрошен отдел')))
   assert.equal(getDb().prepare('SELECT count(*) n FROM delivery_outbox').get()?.n, 0)
   assert.deepEqual(await submit(payload), first)
-  await assert.rejects(submit({ ...payload, requestedService: null }), /другой формы/)
+  assert.deepEqual(await submit({ ...payload, requestedService: null }), first)
+  await assert.rejects(submit({ ...payload, requestedService: 'ИТ' }), /другой формы/)
   decide('dispatcher', first.id, 'Эксплуатация', 'Проверено')
   const routed = await submit(payload)
-  assert.deepEqual([routed.route, routed.requestedService], ['Эксплуатация', 'ИТ'])
+  assert.deepEqual([routed.route, routed.requestedService], ['Эксплуатация', null])
   await assert.rejects(submit({ ...payload, requestId: 'late' }), /уже передан/)
   assert.deepEqual(
     operations.manual.invoke({ chatId: chat.id }, () => requireActor('dispatcher')),
@@ -56,21 +60,29 @@ test('manual composer hands off a saved transcript once; only dispatch selects t
   )
   assert.deepEqual(await submit(payload), routed)
 
-  // A receipt written by the previous release has no preference slot in its digest.
-  const oldHash = createHash('sha256')
-    .update(
-      JSON.stringify([target.kind, target.id, payload.revision, null, null, {}, 'старое описание']),
-    )
-    .digest('hex')
-  getDb()
-    .prepare('INSERT INTO manual_form_receipts(actor,request_id,hash,ticket_id) VALUES(?,?,?,?)')
-    .run(author, 'legacy', oldHash, first.id)
-  const legacy = {
-    ...payload,
-    text: 'старое описание',
-    requestId: 'legacy',
-    requestedService: null,
+  // An old client's exact retry is a read, not a new request to connect a department.
+  for (const requestedService of [null, 'ИТ']) {
+    const requestId = requestedService ? 'legacy-pref' : 'legacy'
+    const text = 'старое описание'
+    const oldHash = createHash('sha256')
+      .update(
+        JSON.stringify([
+          target.kind,
+          target.id,
+          payload.revision,
+          null,
+          null,
+          {},
+          text,
+          ...(requestedService ? [requestedService] : []),
+        ]),
+      )
+      .digest('hex')
+    getDb()
+      .prepare('INSERT INTO manual_form_receipts(actor,request_id,hash,ticket_id) VALUES(?,?,?,?)')
+      .run(author, requestId, oldHash, first.id)
+    const legacy = { ...payload, text, requestId, requestedService }
+    assert.deepEqual(await submit(legacy), routed)
+    await assert.rejects(submit({ ...legacy, requestedService: 'Эксплуатация' }), /другой формы/)
   }
-  assert.deepEqual(await submit(legacy), routed)
-  await assert.rejects(submit({ ...legacy, requestedService: 'ИТ' }), /другой формы/)
 })

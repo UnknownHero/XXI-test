@@ -9,6 +9,8 @@ import { decide } from '../../features/dispatch/decision.ts'
 import { advance, clarify } from '../../features/tickets/lifecycle.ts'
 import { dispatcherReply } from '../../manual.ts'
 import { serviceReply } from '../../service-reply.ts'
+import { messageDepartment } from '../../features/tickets/message-department.ts'
+import { services } from '../../domain/ticket.ts'
 import { answerDeliveredSupplement } from '../../delivered-supplement.ts'
 import { hydratedTicketDetail } from '../../typed-details.ts'
 import {
@@ -42,6 +44,10 @@ export const requestCommands = {
   report: employeeCommand(noFields, (actor) => report(actor.id)),
   dispatcherReply: employeeCommand(byId.extend({ text, eventId: identifier }), (actor, p) =>
     dispatcherReply(actor.id, p.id, p.text, p.eventId),
+  ),
+  messageDepartment: employeeCommand(
+    byId.extend({ recipient: z.enum(services), text: answerInput.shape.text, eventId: identifier }),
+    (actor, input) => messageDepartment(actor.id, input),
   ),
   decide: employeeCommand(decisionInput.safeExtend({ id: identifier }), (actor, p) =>
     decide(actor.id, p.id, p.route, p.note, p.expectedVersion),

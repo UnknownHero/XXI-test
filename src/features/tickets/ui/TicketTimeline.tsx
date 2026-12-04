@@ -14,6 +14,7 @@ const chatEvents = new Set([
   'dispatcher_claimed',
   'question_sent',
   'author_replied',
+  'author_message',
   'route_confirmed',
   'delivered',
   'in_progress',
@@ -67,7 +68,7 @@ function ThreadEvent({
   if (question) {
     sender ??= questionSender(h)
     to ??= 'applicant'
-  } else if (answer) {
+  } else if (answer || status === 'author_message') {
     sender ??= 'applicant'
     // A reply could go to a different recipient than the one who asked (e.g.
     // a manual handoff). Only a recorded address or an explicit legacy note is evidence.

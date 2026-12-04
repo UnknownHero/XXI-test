@@ -1,4 +1,4 @@
-import type { Service } from './domain/ticket.ts'
+import { threadMessages } from './infrastructure/sqlite/repositories/thread-messages.ts'
 import { registerChatTicket } from './features/intake/requests.ts'
 import { EngineError, requireActor, ticketDetail } from './engine/api'
 import { remember, transaction } from './engine/db'
@@ -62,7 +62,7 @@ export function takeOverTicket(actorId: string, id: string, expectedVersion?: nu
   })
 }
 
-export function takeOverChat(actorId: string, id: string, requestedService: Service | null = null) {
+export function takeOverChat(actorId: string, id: string) {
   const actor = requireActor(actorId)
   if (actor.role === 'service') throw new EngineError(403, 'Диалог доступен автору и диспетчеру.')
   return transaction(() => {
@@ -87,7 +87,6 @@ export function takeOverChat(actorId: string, id: string, requestedService: Serv
       text,
       registeredBy: actor.id,
     })
-    if (requestedService !== null) manualReview.requestService(ticket.id, requestedService)
     manualReview.closeTurn(
       id,
       'Заявка ' + ticket.number + ' передана диспетчеру для ручной проверки.',
@@ -113,15 +112,18 @@ export function dispatcherReply(actorId: string, id: string, text: string, event
   const key = 'dispatcher:' + eventId
   return transaction(() => {
     const ticket = ticketDetail(actorId, id)
-    const old = manualReview.priorReply(id, key)
-    if (old !== null) {
-      if (old !== body)
+    const old = threadMessages.prior(id, key)
+    if (old) {
+      if (old.text !== body)
         throw new EngineError(409, 'Ключ сообщения уже использован для другого ответа.')
       return ticket
     }
     if (ticket.status !== 'review' && !ticket.dispatcherClaimed)
       throw new EngineError(409, 'Сначала возьмите обсуждение в работу.')
-    manualReview.addReply(id, key, actor.id, actor.name + ' написал(а): ' + body, body)
+    threadMessages.append(id, key, actor.id, actor.name + ' написал(а): ' + body, body, {
+      speaker: 'dispatcher',
+      recipient: 'thread',
+    })
     return ticketDetail(actorId, id)
   })
 }

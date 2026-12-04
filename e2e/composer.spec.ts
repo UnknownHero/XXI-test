@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('Одна отправка: адресат сохраняет ввод, отдел запрашивает автор, назначает диспетчер', async ({
+test('Автор выбирает отдел только после назначения: ввод сохранён, повторного поручения нет', async ({
   page,
 }) => {
   await page.goto('/')
@@ -43,7 +43,8 @@ test('Одна отправка: адресат сохраняет ввод, о�
   await form.getByLabel('К какой дате нужны').fill('2030-10-25')
   await form.getByLabel('Вид шприцев').fill('5 мл')
   await quantity.fill('14')
-  for (const recipient of ['ИТ', 'dispatcher', 'agent', 'Эксплуатация', 'ИТ']) {
+  await expect(to.locator('option')).toHaveText(['ИИ-помощник', 'Диспетчер'])
+  for (const recipient of ['dispatcher', 'agent', 'dispatcher']) {
     await to.selectOption(recipient)
     await expect(send).toHaveCount(1)
     await expect(send).toHaveAccessibleName('Отправить')
@@ -64,8 +65,7 @@ test('Одна отправка: адресат сохраняет ввод, о�
   await expect(log).toContainText('Количество — 14')
   await expect(log).not.toContainText(note)
   await expect(main.locator('.wb-id-tag')).toHaveText(number)
-  await expect(main.locator('.tk-scope')).toContainText('Запрошен отдел: ИТ')
-  await expect(main.locator('.tk-scope')).not.toContainText('Назначен отдел')
+  await expect(main.locator('.tk-scope')).toHaveCount(0)
   await expect(log.locator('[data-history-phase=registered]')).toHaveCount(1)
   expect(writes).toEqual(['say', 'manualFormSubmit'])
 
@@ -85,10 +85,24 @@ test('Одна отправка: адресат сохраняет ввод, о�
     await expect(form.getByRole('textbox')).toHaveValue(text)
     await expect(send).toHaveAccessibleName('Отправить')
   }
-  await expect(main.locator('.tk-scope')).not.toContainText('Назначен отдел')
+  await expect(main.locator('.tk-scope')).toHaveCount(0)
   await send.click()
-  await expect(main.locator('.tk-scope')).toContainText('Запрошен отдел: ИТ')
-  await expect(main.locator('.tk-scope')).toContainText('Назначен отдел: Эксплуатация')
+  await expect(main.locator('.tk-scope')).toHaveText('Назначен отдел: Эксплуатация')
+  await expect(log.locator('[data-history-phase=delivered]')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Сменить сотрудника' }).click()
+  await page.getByRole('button', { name: 'Администратор', exact: true }).click()
+  await page.getByRole('button', { name: /Анна.*МХЦ/ }).click()
+  await page.getByRole('navigation').locator(`button[data-number="${number}"]`).click()
+  await expect(to.locator('option')).toHaveText(['Эксплуатация'])
+  await expect(to).toHaveValue('Эксплуатация')
+  const message = 'Поставка нужна в кабинет 14'
+  await description.fill(message)
+  await send.click()
+  const posted = log.locator('[data-history-phase=author_message]')
+  await expect(posted).toHaveCount(1)
+  await expect(posted).toContainText(message)
+  await expect(posted).toContainText(/Автор[^→]*Анна[^→]*→\s*Эксплуатация/u)
   await expect(log.locator('[data-history-phase=route_confirmed]')).toHaveCount(1)
 })
 

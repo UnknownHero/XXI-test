@@ -8,18 +8,18 @@ function transcript(page: Page) {
   return page.locator('main .tk-thread').getByRole('log')
 }
 
-async function requestIT(author: Page) {
+async function requestReview(author: Page) {
   await author.goto('/')
   await author.getByRole('button', { name: /Анна.*МХЦ/ }).click()
   await author.getByRole('button', { name: 'Новая заявка', exact: true }).click()
   const form = replyCard(author)
-  await form.getByLabel('Кому', { exact: true }).selectOption('ИТ')
+  await form.getByLabel('Кому', { exact: true }).selectOption('dispatcher')
   await expect(form.getByLabel('Шаблон формы')).toHaveCount(0)
   await expect(form.getByLabel('Способ ответа')).toHaveCount(0)
   await form.getByLabel('Описание или дополнение').fill('Не работает компьютер на стойке')
   const number = (await author.locator('main .wb-id-tag').innerText()).trim()
   await form.getByRole('button', { name: 'Отправить', exact: true }).click()
-  await expect(author.locator('main .tk-scope')).toContainText('Запрошен отдел: ИТ')
+  await expect(transcript(author).locator('[data-history-phase=manual_review]')).toBeVisible()
   return number
 }
 
@@ -36,7 +36,7 @@ test('Dispatcher keeps an unsent note but must reselect a route after a new auth
   page,
   browser,
 }) => {
-  const number = await requestIT(page)
+  const number = await requestReview(page)
   const writer = await browser.newPage()
   const peer = await browser.newPage()
   try {
@@ -77,7 +77,7 @@ test('Service keeps its comment without promoting a pending acceptance to comple
   page,
   browser,
 }) => {
-  const number = await requestIT(page)
+  const number = await requestReview(page)
   const dispatcher = await browser.newPage()
   const writer = await browser.newPage()
   const peer = await browser.newPage()
